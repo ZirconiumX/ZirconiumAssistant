@@ -4,7 +4,7 @@ import type { Config } from '../config.js'
 import type { Clock } from '../core/clock.js'
 import type { Logger } from '../core/logger.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage, WhatsAppActions } from '../whatsapp/types.js'
+import type { InternalMessage, InteractiveMessage, WhatsAppActions } from '../whatsapp/types.js'
 import type { CommandRegistry } from '../commands/registry.js'
 import type { BotInfo, Command, CommandContext } from '../commands/types.js'
 import type { ParsedCommand } from './parser.js'
@@ -17,6 +17,7 @@ export interface ContextDependencies {
   logger: Logger
   clock: Clock
   reply: (text: string) => Promise<void>
+  replyInteractive?: (message: InteractiveMessage) => Promise<string | undefined>
   sendTo: (jid: string, text: string) => Promise<void>
   reload?: () => Promise<void>
   pendingActions: PendingActionStore
@@ -72,6 +73,7 @@ export async function buildCommandContext(
   }
 
   if (deps.ai && command.needsAi) ctx.ai = deps.ai
+  if (deps.replyInteractive) ctx.replyInteractive = deps.replyInteractive
   if (deps.reload) ctx.reload = deps.reload
   if (deps.restart) ctx.restart = deps.restart
   if (deps.runAgent) ctx.runAgent = (prompt) => deps.runAgent!(message, prompt)

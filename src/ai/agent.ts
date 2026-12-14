@@ -218,7 +218,7 @@ export async function runAgent(deps: AgentDeps, request: AgentRequest): Promise<
           { description: outcome.description, execute: outcome.execute },
           deps.now(),
         )
-        confirmation = `Aksi *${outcome.description}* butuh konfirmasi. Balas /confirm untuk menjalankan atau /cancel untuk membatalkan.`
+        confirmation = `Action *${outcome.description}* needs confirmation. Reply /confirm to run it or /cancel to dismiss it.`
         break
       }
       messages.push({ role: 'tool', toolCallId: call.id, content: outcome.result })

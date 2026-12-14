@@ -2,6 +2,7 @@ import type {
   GroupInfo,
   GroupParticipantAction,
   GroupSetting,
+  InteractiveMessage,
   MediaPayload,
   WhatsAppActions,
 } from '../../src/whatsapp/types.js'
@@ -78,6 +79,10 @@ export function createFakeWhatsAppActions(options: FakeWhatsAppOptions = {}): Fa
     },
     async sendPoll(jid: string, name: string, pollOptions: string[], multiSelect?: boolean) {
       record('sendPoll', [jid, name, pollOptions, multiSelect])
+    },
+    async sendInteractive(jid: string, message: InteractiveMessage) {
+      record('sendInteractive', [jid, message])
+      return `interactive-${calls.length}`
     },
     async sendTextWithMentions(jid: string, text: string, mentions: string[]) {
       record('sendTextWithMentions', [jid, text, mentions])

@@ -1,3 +1,4 @@
+import { pendingActionButtons } from '../../ai/interactive-actions.js'
 import type { Command } from '../types.js'
 
 const USAGE = '/ask <question>'
@@ -22,6 +23,16 @@ export const askCommand: Command = {
     }
 
     const answer = await ctx.runAgent(question)
+    const pending = ctx.pendingActions.peek(ctx.chat.jid, ctx.message.senderJid, ctx.now())
+    if (pending && ctx.replyInteractive) {
+      const messageId = await ctx.replyInteractive({
+        body: answer,
+        footer: 'Reply /confirm or /cancel if the buttons do not work.',
+        buttons: pendingActionButtons(pending),
+      })
+      ctx.pendingActions.attachMessageId(ctx.chat.jid, ctx.message.senderJid, pending.id, messageId)
+      return
+    }
     await ctx.reply(answer)
   },
 }

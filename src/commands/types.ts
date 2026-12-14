@@ -5,7 +5,7 @@ import type { Clock } from '../core/clock.js'
 import type { Logger } from '../core/logger.js'
 import type { ChatRecord } from '../db/records.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage, WhatsAppActions } from '../whatsapp/types.js'
+import type { InternalMessage, InteractiveMessage, WhatsAppActions } from '../whatsapp/types.js'
 import type { CommandRegistry } from './registry.js'
 
 export type CommandCategory = 'general' | 'utility' | 'group' | 'owner' | 'ai'
@@ -47,6 +47,8 @@ export interface CommandContext {
   config: Config
   registry: CommandRegistry
   reply(text: string): Promise<void>
+  /** Send quick-reply buttons, when the runtime supports it. Returns the message id. */
+  replyInteractive?(message: InteractiveMessage): Promise<string | undefined>
   /** Send a message to another chat (used by owner commands such as /broadcast). */
   sendTo(jid: string, text: string): Promise<void>
   /** Reconnect the WhatsApp socket, when the runtime supports it. */

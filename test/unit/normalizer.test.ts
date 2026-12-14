@@ -111,6 +111,69 @@ describe('normalizeMessage', () => {
     expect(result?.quotedSenderJid).toBe('628000@s.whatsapp.net')
   })
 
+  it('extracts button and list replies as interactive responses', () => {
+    const buttons = normalizeMessage(
+      raw({
+        message: {
+          buttonsResponseMessage: {
+            selectedButtonId: 'yes',
+            selectedDisplayText: 'Yes',
+            contextInfo: { stanzaId: 'BOT-MSG-1' },
+          },
+        } as WAMessage['message'],
+      }),
+      clock,
+    )
+    expect(buttons?.interactive).toEqual({
+      type: 'buttons',
+      id: 'yes',
+      text: 'Yes',
+      quotedId: 'BOT-MSG-1',
+    })
+    expect(buttons?.text).toBe('Yes')
+
+    const list = normalizeMessage(
+      raw({
+        message: {
+          listResponseMessage: {
+            title: 'Tea',
+            singleSelectReply: { selectedRowId: 'tea' },
+            contextInfo: { stanzaId: 'BOT-MSG-2' },
+          },
+        } as WAMessage['message'],
+      }),
+      clock,
+    )
+    expect(list?.interactive).toEqual({ type: 'list', id: 'tea', text: 'Tea', quotedId: 'BOT-MSG-2' })
+  })
+
+  it('extracts native flow replies with parsed params', () => {
+    const result = normalizeMessage(
+      raw({
+        message: {
+          interactiveResponseMessage: {
+            body: { text: 'Sent' },
+            nativeFlowResponseMessage: {
+              name: 'galaxy_message',
+              paramsJson: JSON.stringify({ id: 'row-1', flow_token: 'abc' }),
+            },
+            contextInfo: { stanzaId: 'BOT-MSG-3' },
+          },
+        } as WAMessage['message'],
+      }),
+      clock,
+    )
+
+    expect(result?.interactive).toMatchObject({
+      type: 'native_flow',
+      id: 'row-1',
+      text: 'Sent',
+      name: 'galaxy_message',
+      params: { id: 'row-1', flow_token: 'abc' },
+      quotedId: 'BOT-MSG-3',
+    })
+  })
+
   it('ignores messages the bot should not process', () => {
     expect(normalizeMessage(raw({ key: { remoteJid: 'status@broadcast', id: 'S' } }), clock)).toBeNull()
     expect(normalizeMessage(raw({ key: { remoteJid: '123@newsletter', id: 'N' } }), clock)).toBeNull()

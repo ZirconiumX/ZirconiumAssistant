@@ -43,4 +43,23 @@ describe('PendingActionStore', () => {
     store.clear('chat', 'user')
     expect(store.peek('chat', 'user', 0)).toBeUndefined()
   })
+
+  it('assigns a unique token to every action', () => {
+    const store = new PendingActionStore()
+    const first = store.set('chat', 'user', { description: 'a', execute: async () => '' }, 0)
+    const second = store.set('chat', 'user', { description: 'b', execute: async () => '' }, 0)
+
+    expect(first.id).not.toBe(second.id)
+  })
+
+  it('attaches a message id only to the matching action', () => {
+    const store = new PendingActionStore()
+    const action = store.set('chat', 'user', { description: 'a', execute: async () => '' }, 0)
+
+    store.attachMessageId('chat', 'user', 'other-token', 'WRONG')
+    expect(store.peek('chat', 'user', 0)?.messageId).toBeUndefined()
+
+    store.attachMessageId('chat', 'user', action.id, 'BOT-MSG')
+    expect(store.peek('chat', 'user', 0)?.messageId).toBe('BOT-MSG')
+  })
 })

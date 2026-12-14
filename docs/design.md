@@ -259,6 +259,21 @@ Middleware executes in order and stops when a stage rejects:
 
 A **serial queue per chat** prevents overlapping replies in the same conversation.
 
+### 8.5 Interactive replies
+
+The bot can send WhatsApp quick-reply buttons (`WhatsAppActions.sendInteractive`) for the
+AI confirmation flow and the `/help` category menu. Rules:
+
+- Every interactive message carries the same information as plain text; the text commands
+  (`/confirm`, `/cancel`, `/help <category>`) remain the fallback because phone clients do
+  not always render buttons.
+- Button ids are opaque tokens (`pa:confirm:<uuid>`, `help:<category>`), never command text.
+  Interactive replies are routed to a dedicated handler before command parsing.
+- Pending actions bind the id of the interactive message that offered them; a confirmation
+  is accepted only for the same chat, sender (either LID or phone identity), action token
+  and, when both are known, quoted message id. Actions still expire after five minutes.
+- Confirmed actions execute through the same middleware chain as ordinary commands.
+
 ### 8.4 Command Catalog
 
 The registry currently contains **93 unique commands** (aliases excluded). `/help` is generated from registry metadata, so the live list always matches the code.
@@ -293,7 +308,7 @@ Commands may be disabled at runtime by the owner (`/disable`), checked by the ro
   - `run_command` — runs a bot command on behalf of the sender, honoring owner permissions; agent-invoking commands (`/ask`, `/confirm`, `/cancel`) are blocked.
   - `fetch_url` — reads a public http(s) page as text (SSRF guards, size limit).
   - `web_search`, `research_web` — only when `SEARCH_URL` (SearXNG-compatible JSON endpoint) is configured.
-- **Confirmation:** tools that change state destructively (commands marked `risk: 'confirm'`, e.g. `/broadcast`, `/reload`, `/reset`, `/persona`) are not executed by the agent. A pending action is stored per chat and sender, and the user must reply `/confirm` or `/cancel`. Actions expire after five minutes.
+- **Confirmation:** tools that change state destructively (commands marked `risk: 'confirm'`, e.g. `/broadcast`, `/reload`, `/reset`, `/persona`) are not executed by the agent. A pending action is stored per chat and sender, and the user must reply `/confirm` or `/cancel` (or tap the Confirm/Cancel buttons when the client renders them). Actions expire after five minutes.
 - **Prompt construction:** system persona + agent instructions + rolling summary + recent message window.
 - **Memory:**
   - The window is bounded by a token budget (default 4000).
@@ -393,4 +408,5 @@ Repositories expose typed records and hide SQL from the rest of the application.
 | AI scope | Commands only, plus opt-in auto-reply mode |
 | AI architecture | Agentic tool-calling loop (max 10 steps), replacing single-shot completion |
 | WhatsApp authentication | Pairing code by default; QR via `WHATSAPP_AUTH_METHOD=qr` |
+| Interactive messages | Native flow quick replies with text fallback; button ids are opaque and never parsed as commands |
 | Database | SQLite via better-sqlite3 |

@@ -7,7 +7,7 @@ import type { Clock } from '../core/clock.js'
 import { AppError } from '../core/errors.js'
 import type { Logger } from '../core/logger.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage, WhatsAppActions } from '../whatsapp/types.js'
+import type { InternalMessage, InteractiveMessage, WhatsAppActions } from '../whatsapp/types.js'
 import { buildCommandContext, type ContextDependencies } from './context.js'
 import { parseCommand } from './parser.js'
 import type { ChatQueue } from './queue.js'
@@ -21,6 +21,7 @@ export interface MessageRouterOptions {
   clock: Clock
   bot: BotInfo
   reply: (message: InternalMessage, text: string) => Promise<void>
+  replyInteractive?: (message: InternalMessage, interactive: InteractiveMessage) => Promise<string | undefined>
   sendTo: (jid: string, text: string) => Promise<void>
   reload?: () => Promise<void>
   pendingActions: PendingActionStore
@@ -34,6 +35,8 @@ export interface MessageRouterOptions {
   ai?: AiProvider
   /** Invoked for non-command messages in chats where AI mode is enabled. */
   onPlainMessage?: (message: InternalMessage) => Promise<void>
+  /** Invoked for replies to interactive messages (buttons, list rows, flows). */
+  onInteractive?: (message: InternalMessage) => Promise<void>
 }
 
 /**
@@ -45,6 +48,16 @@ export class MessageRouter {
 
   async handle(message: InternalMessage): Promise<void> {
     const { config } = this.options
+
+    // Interactive replies are handled separately: their visible text must
+    // never be parsed as a command.
+    if (message.interactive) {
+      const onInteractive = this.options.onInteractive
+      if (!onInteractive) return
+      await this.options.queue.run(message.chatJid, () => onInteractive(message))
+      return
+    }
+
     if (message.text === null) return
 
     if (message.text.length > config.maxInputChars) {
@@ -105,6 +118,12 @@ export class MessageRouter {
       logger: this.options.logger,
       clock: this.options.clock,
       reply: (text) => this.options.reply(message, text),
+      ...(this.options.replyInteractive
+        ? {
+            replyInteractive: (interactive: InteractiveMessage) =>
+              this.options.replyInteractive!(message, interactive),
+          }
+        : {}),
       sendTo: this.options.sendTo,
       pendingActions: this.options.pendingActions,
       whatsapp: this.options.whatsapp,

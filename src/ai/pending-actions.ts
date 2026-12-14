@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto'
+
 export interface PendingAction {
+  /** Unique token that ties interactive button replies to this action. */
+  id: string
   description: string
   execute: () => Promise<string>
   createdAt: number
   expiresAt: number
+  /** Id of the interactive message that offered the buttons, when known. */
+  messageId?: string
 }
 
 /**
@@ -20,7 +26,12 @@ export class PendingActionStore {
     action: Pick<PendingAction, 'description' | 'execute'>,
     now: number,
   ): PendingAction {
-    const pending: PendingAction = { ...action, createdAt: now, expiresAt: now + this.ttlMs }
+    const pending: PendingAction = {
+      id: randomUUID(),
+      ...action,
+      createdAt: now,
+      expiresAt: now + this.ttlMs,
+    }
     this.actions.set(this.key(chatJid, senderJid), pending)
     return pending
   }
@@ -41,6 +52,23 @@ export class PendingActionStore {
     const action = this.peek(chatJid, senderJid, now)
     if (action) this.actions.delete(this.key(chatJid, senderJid))
     return action
+  }
+
+  /**
+   * Binds the id of the interactive message that offered the buttons to the
+   * pending action, so a later reply can be checked against the message it
+   * quotes.
+   */
+  attachMessageId(
+    chatJid: string,
+    senderJid: string,
+    actionId: string,
+    messageId: string | undefined,
+  ): void {
+    if (!messageId) return
+    const action = this.actions.get(this.key(chatJid, senderJid))
+    if (!action || action.id !== actionId) return
+    action.messageId = messageId
   }
 
   clear(chatJid: string, senderJid: string): void {

@@ -23,6 +23,7 @@ const CHAT_JID = '628111@s.whatsapp.net'
 function setup(options: {
   commands?: Command[]
   onPlainMessage?: (message: InternalMessage) => Promise<void>
+  onInteractive?: (message: InternalMessage) => Promise<void>
 } = {}) {
   const logger = silentLogger()
   const clock = createFixedClock(10_000)
@@ -57,6 +58,7 @@ function setup(options: {
       },
     ]),
     onPlainMessage: options.onPlainMessage,
+    onInteractive: options.onInteractive,
   })
 
   return { router, replies, repos, db }
@@ -152,6 +154,25 @@ describe('MessageRouter', () => {
       makeMessage({ text: '/owner-cmd', senderJid: '111@lid', senderAltJid: OWNER_JID }),
     )
     expect(ran).toBe(true)
+  })
+
+  it('routes interactive replies to the interactive handler without parsing their text', async () => {
+    const seen: string[] = []
+    const { router, replies } = setup({
+      onInteractive: async (message) => {
+        seen.push(message.interactive?.id ?? '')
+      },
+    })
+
+    await router.handle(
+      makeMessage({
+        text: '/ping',
+        interactive: { type: 'template', id: 'pa:confirm:token', text: '/ping' },
+      }),
+    )
+
+    expect(seen).toEqual(['pa:confirm:token'])
+    expect(replies).toEqual([])
   })
 
   it('reports CommandError messages to the user', async () => {

@@ -23,6 +23,7 @@ import type {
   GroupInfo,
   GroupParticipantAction,
   GroupSetting,
+  InteractiveMessage,
   InternalMessage,
   MediaPayload,
   WhatsAppGateway,
@@ -289,6 +290,29 @@ export class BaileysGateway implements WhatsAppGateway {
       },
     })
     if (sent?.key.id) this.sentIds.add(sent.key.id)
+  }
+
+  async sendInteractive(jid: string, message: InteractiveMessage): Promise<string | undefined> {
+    if (message.buttons.length === 0 || message.buttons.length > 10) {
+      throw new CommandError('Interactive messages need between 1 and 10 quick-reply buttons.')
+    }
+    const sent = await this.requireSocket().sendMessage(jid, {
+      interactive: {
+        ...(message.header ? { header: { title: message.header } } : {}),
+        body: message.body,
+        ...(message.footer ? { footer: message.footer } : {}),
+        nativeFlow: {
+          buttons: message.buttons.map((button) => ({
+            type: 'quick_reply' as const,
+            id: button.id,
+            text: button.text,
+          })),
+        },
+      },
+    })
+    const id = sent?.key.id ?? undefined
+    if (id) this.sentIds.add(id)
+    return id
   }
 
   async sendTextWithMentions(jid: string, text: string, mentions: string[]): Promise<void> {

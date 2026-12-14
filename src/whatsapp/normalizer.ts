@@ -1,7 +1,8 @@
+import { getInteractiveResponse } from '@whiskeysockets/baileys'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import type { Clock } from '../core/clock.js'
 import { isGroupJid, stripDeviceSuffix } from '../core/jid.js'
-import type { InternalMessage } from './types.js'
+import type { InteractiveReply, InternalMessage } from './types.js'
 
 type MessageContent = NonNullable<WAMessage['message']>
 
@@ -32,6 +33,30 @@ function toMillis(timestamp: WAMessage['messageTimestamp']): number | null {
   return Number.isFinite(seconds) ? seconds * 1000 : null
 }
 
+/** Turns a button, list or flow reply into the internal shape. */
+function extractInteractive(raw: WAMessage): InteractiveReply | undefined {
+  const response = getInteractiveResponse(raw)
+  if (!response) return undefined
+
+  const quoted = response.quotedId ? { quotedId: response.quotedId } : {}
+  switch (response.type) {
+    case 'buttons':
+    case 'template':
+      return { type: response.type, id: response.id, text: response.text, ...quoted }
+    case 'list':
+      return { type: 'list', id: response.id, text: response.title, ...quoted }
+    case 'native_flow':
+      return {
+        type: 'native_flow',
+        ...(response.id ? { id: response.id } : {}),
+        text: response.text,
+        name: response.name,
+        ...(response.params !== undefined ? { params: response.params } : {}),
+        ...quoted,
+      }
+  }
+}
+
 /**
  * Converts a raw Baileys message into the internal representation.
  * Returns null for messages the bot should ignore (status updates,
@@ -47,9 +72,10 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
   if (!content) return null
   if (content.protocolMessage || content.senderKeyDistributionMessage) return null
 
-  const text = extractText(content)
+  const interactive = extractInteractive(raw)
+  const text = extractText(content) ?? interactive?.text ?? null
   const media = hasMedia(content)
-  if (text === null && !media) return null
+  if (text === null && !media && !interactive) return null
 
   const isGroup = isGroupJid(remoteJid)
   const primary = isGroup
@@ -67,7 +93,7 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
     undefined
 
   const mentions = (contextInfo?.mentionedJid ?? []).map((jid) => stripDeviceSuffix(jid))
-  const quotedId = contextInfo?.stanzaId ?? undefined
+  const quotedId = contextInfo?.stanzaId ?? interactive?.quotedId
   const quotedSenderJid = contextInfo?.participant
     ? stripDeviceSuffix(contextInfo.participant)
     : undefined
@@ -84,6 +110,7 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
     quotedId,
     quotedSenderJid,
     ...(senderAlt !== senderJid ? { senderAltJid: senderAlt } : {}),
+    ...(interactive ? { interactive } : {}),
     timestamp: toMillis(raw.messageTimestamp) ?? clock.now(),
     receivedAt: clock.now(),
   }

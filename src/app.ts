@@ -1,7 +1,8 @@
 import { runAgent, type AgentDeps } from './ai/agent.js'
 import { isAutoReplyEligible, stripMentionTokens } from './ai/auto-reply.js'
+import { matchesPendingAction, parsePendingActionReply, pendingActionButtons } from './ai/interactive-actions.js'
 import { OpenAiCompatibleProvider } from './ai/openai-compatible.js'
-import { PendingActionStore } from './ai/pending-actions.js'
+import { PendingActionStore, type PendingAction } from './ai/pending-actions.js'
 import { DEFAULT_PERSONA_PROMPT } from './ai/personas.js'
 import { createAgentTools } from './ai/tools/index.js'
 import { compose, type Middleware } from './commands/middleware/index.js'
@@ -147,6 +148,11 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
         reply: async (text) => {
           output.push(text)
         },
+        replyInteractive: async (interactive) => {
+          const id = await gateway.sendInteractive(message.chatJid, interactive)
+          output.push(interactive.body)
+          return id
+        },
         sendTo: async (jid, text) => {
           await gateway.sendText(jid, text)
         },
@@ -201,6 +207,78 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     })
   }
 
+  /** Handles a reply to an interactive message (button, list row or flow). */
+  const handleInteractiveReply = async (message: InternalMessage): Promise<void> => {
+    const reply = message.interactive
+    if (!reply) return
+
+    const selection = parsePendingActionReply(reply.id)
+    if (selection) {
+      const now = clock.now()
+      const senderIds =
+        message.senderAltJid && message.senderAltJid !== message.senderJid
+          ? [message.senderJid, message.senderAltJid]
+          : [message.senderJid]
+
+      let action: PendingAction | undefined
+      let actionSender: string | undefined
+      for (const sender of senderIds) {
+        const candidate = pendingActions.peek(message.chatJid, sender, now)
+        if (candidate) {
+          action = candidate
+          actionSender = sender
+          break
+        }
+      }
+
+      if (
+        !action ||
+        !actionSender ||
+        action.id !== selection.token ||
+        !matchesPendingAction(action, reply.quotedId)
+      ) {
+        await gateway.sendText(message.chatJid, 'This action is no longer available (it may have expired).')
+        return
+      }
+
+      pendingActions.take(message.chatJid, actionSender, now)
+      if (selection.verb === 'cancel') {
+        await gateway.sendText(message.chatJid, `Cancelled: ${action.description}`)
+        return
+      }
+
+      try {
+        const result = await action.execute()
+        await gateway.sendText(message.chatJid, `✅ ${action.description}\n${result}`.trim())
+      } catch (error) {
+        if (error instanceof AppError && error.userMessage) {
+          await gateway.sendText(message.chatJid, error.userMessage)
+        } else {
+          logger.error({ err: error, chatJid: message.chatJid }, 'pending action failed')
+          await gateway.sendText(message.chatJid, 'The pending action failed.')
+        }
+      }
+      return
+    }
+
+    if (reply.id?.startsWith('help:')) {
+      const category = reply.id.slice('help:'.length)
+      try {
+        const output = await invokeCommand(message, 'help', [category])
+        await gateway.sendText(message.chatJid, output)
+      } catch (error) {
+        if (error instanceof AppError && error.userMessage) {
+          await gateway.sendText(message.chatJid, error.userMessage)
+        } else {
+          logger.error({ err: error, chatJid: message.chatJid }, 'help button failed')
+        }
+      }
+      return
+    }
+
+    await gateway.sendText(message.chatJid, 'This button is no longer available.')
+  }
+
   const router = new MessageRouter({
     config,
     registry,
@@ -210,6 +288,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     clock,
     bot,
     reply: (message, text) => gateway.sendText(message.chatJid, text),
+    replyInteractive: (message, interactive) => gateway.sendInteractive(message.chatJid, interactive),
     sendTo: (jid, text) => gateway.sendText(jid, text),
     reload: () => gateway.reconnect(),
     pendingActions,
@@ -220,6 +299,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     isOwnerJid: (jid) => config.ownerJids.has(stripDeviceSuffix(jid)),
     middleware,
     ai: provider,
+    onInteractive: (message) => handleInteractiveReply(message),
     onPlainMessage: async (message) => {
       if (!isAutoReplyEligible(message, gateway.getBotJids(), [bot.name, config.defaultPersona])) return
 
@@ -234,7 +314,17 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       await gateway.sendTyping(message.chatJid).catch(() => {})
       try {
         const answer = await runAgentForMessage(message, text)
-        await gateway.sendText(message.chatJid, answer)
+        const pending = pendingActions.peek(message.chatJid, message.senderJid, clock.now())
+        if (pending) {
+          const id = await gateway.sendInteractive(message.chatJid, {
+            body: answer,
+            footer: 'Reply /confirm or /cancel if the buttons do not work.',
+            buttons: pendingActionButtons(pending),
+          })
+          pendingActions.attachMessageId(message.chatJid, message.senderJid, pending.id, id)
+        } else {
+          await gateway.sendText(message.chatJid, answer)
+        }
       } catch (error) {
         if (error instanceof AppError && error.userMessage) {
           await gateway.sendText(message.chatJid, error.userMessage)

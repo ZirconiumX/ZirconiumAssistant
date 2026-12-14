@@ -38,6 +38,33 @@ describe('/ask', () => {
     await askCommand.run(ctx)
     expect(replies[0]).toContain('Usage')
   })
+
+  it('offers confirm/cancel buttons when the agent leaves an action pending', async () => {
+    const { ctx, interactive, replies } = createContextHarness({
+      command: askCommand,
+      args: ['broadcast', 'hi'],
+      replyInteractive: async () => 'BOT-MSG',
+    })
+    ctx.runAgent = async () => {
+      ctx.pendingActions.set(
+        ctx.chat.jid,
+        ctx.message.senderJid,
+        { description: '/broadcast hi', execute: async () => 'sent' },
+        ctx.now(),
+      )
+      return 'Action /broadcast hi needs confirmation.'
+    }
+
+    await askCommand.run(ctx)
+
+    expect(replies).toEqual([])
+    expect(interactive).toHaveLength(1)
+    expect(interactive[0]?.body).toContain('needs confirmation')
+    expect(interactive[0]?.buttons.map((button) => button.text)).toEqual(['Confirm', 'Cancel'])
+    expect(
+      ctx.pendingActions.peek(ctx.chat.jid, ctx.message.senderJid, ctx.now())?.messageId,
+    ).toBe('BOT-MSG')
+  })
 })
 
 describe('/summary', () => {

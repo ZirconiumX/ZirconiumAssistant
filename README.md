@@ -17,9 +17,10 @@ Commands are the core of the product. AI is an opt-in capability (approximately 
 - Web lookups: dictionary, GitHub, npm, Wikipedia, weather, currency, lyrics
 - Fun and engagement commands with XP, ranks and a leaderboard
 - Agentic AI (OpenAI-compatible tool calling) with calculator, time, reminders, durable facts, conversation memory search, chat/group info, bot-command execution and web search/fetch/research tools
-- Confirmation flow for destructive agent actions (`/confirm`, `/cancel`)
+- Confirmation flow for destructive agent actions (`/confirm`, `/cancel`), with interactive Confirm/Cancel buttons where supported
 - Optional AI replies with personas, per-chat memory and rolling summaries
 - Opt-in AI auto-reply mode per chat, with a daily token budget
+- Interactive quick-reply menus (`/help`) with plain-text fallback
 
 ## Commands
 
