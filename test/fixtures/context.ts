@@ -1,0 +1,97 @@
+import { silentLogger } from '../../src/core/logger.js'
+import { createFixedClock, type ControllableClock } from '../../src/core/clock.js'
+import { loadConfig } from '../../src/config.js'
+import { openDatabase } from '../../src/db/index.js'
+import { createRepositories } from '../../src/db/repositories/index.js'
+import { createRegistry } from '../../src/commands/registry.js'
+import type { Command, CommandContext } from '../../src/commands/types.js'
+import type { AiProvider } from '../../src/ai/provider.js'
+import type { ChatRecord } from '../../src/db/records.js'
+import type { InternalMessage } from '../../src/whatsapp/types.js'
+import type { DatabaseHandle } from '../../src/db/types.js'
+
+let counter = 0
+
+export function makeMessage(overrides: Partial<InternalMessage> = {}): InternalMessage {
+  counter += 1
+  return {
+    id: `msg-${counter}`,
+    chatJid: '628111@s.whatsapp.net',
+    senderJid: '628111@s.whatsapp.net',
+    isGroup: false,
+    fromMe: false,
+    text: '/noop',
+    hasMedia: false,
+    mentions: [],
+    timestamp: 0,
+    receivedAt: 0,
+    ...overrides,
+  }
+}
+
+export function makeCommand(overrides: Partial<Command> & Pick<Command, 'name'>): Command {
+  return {
+    category: 'general',
+    description: 'Test command.',
+    run: async () => {},
+    ...overrides,
+  }
+}
+
+export interface ContextHarness {
+  ctx: CommandContext
+  chat: ChatRecord
+  clock: ControllableClock
+  replies: string[]
+  sentTo: Array<{ jid: string; text: string }>
+  db: DatabaseHandle
+}
+
+/** Builds a real CommandContext backed by an in-memory database. */
+export function createContextHarness(options: {
+  command: Command
+  message?: Partial<InternalMessage>
+  isOwner?: boolean
+  clockStart?: number
+  args?: string[]
+  ai?: AiProvider
+  commands?: Command[]
+  reload?: () => Promise<void>
+}): ContextHarness {
+  const clock = createFixedClock(options.clockStart ?? 1000)
+  const logger = silentLogger()
+  const db = openDatabase(':memory:', logger)
+  const repos = createRepositories(db)
+  const config = loadConfig({})
+  const registry = createRegistry(options.commands ?? [options.command])
+  const replies: string[] = []
+  const sentTo: Array<{ jid: string; text: string }> = []
+  const message = makeMessage(options.message)
+  const chat = repos.chats.getOrCreate(message.chatJid, 'dm', clock.now())
+
+  const ctx: CommandContext = {
+    message,
+    command: options.command,
+    args: options.args ?? [],
+    flags: {},
+    isOwner: options.isOwner ?? false,
+    chat,
+    bot: { name: 'TestBot', version: '0.0.0', startedAt: clock.now() - 1000, prefix: '/' },
+    config,
+    registry,
+    reply: async (text) => {
+      replies.push(text)
+    },
+    sendTo: async (jid, text) => {
+      sentTo.push({ jid, text })
+    },
+    db: repos,
+    logger,
+    now: () => clock.now(),
+  }
+
+  if (options.ai) ctx.ai = options.ai
+  if (options.reload) ctx.reload = options.reload
+
+  return { ctx, chat, clock, replies, sentTo, db }
+}

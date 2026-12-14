@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { askCommand } from '../../src/commands/ai/ask.js'
+import { resetCommand } from '../../src/commands/ai/reset.js'
+import { summaryCommand } from '../../src/commands/ai/summary.js'
+import { modelCommand } from '../../src/commands/owner/model.js'
+import { statsCommand } from '../../src/commands/owner/stats.js'
+import { createContextHarness } from '../fixtures/context.js'
+import { FakeAiProvider } from '../fixtures/fake-ai.js'
+
+describe('/ask', () => {
+  it('replies with the AI answer and stores memory', async () => {
+    const provider = new FakeAiProvider(['The answer is 42.'])
+    const { ctx, replies } = createContextHarness({
+      command: askCommand,
+      args: ['what', 'is', 'the', 'answer?'],
+      ai: provider,
+    })
+
+    await askCommand.run(ctx)
+
+    expect(replies[0]).toBe('The answer is 42.')
+    expect(ctx.db.messages.list(ctx.chat.jid)).toHaveLength(2)
+  })
+
+  it('explains when AI is not configured', async () => {
+    const { ctx, replies } = createContextHarness({ command: askCommand, args: ['hello'] })
+    await askCommand.run(ctx)
+    expect(replies[0]).toContain('not configured')
+  })
+
+  it('shows usage without a question', async () => {
+    const { ctx, replies } = createContextHarness({ command: askCommand, ai: new FakeAiProvider() })
+    await askCommand.run(ctx)
+    expect(replies[0]).toContain('Usage')
+  })
+})
+
+describe('/summary', () => {
+  it('reports when there is no summary and shows one when present', async () => {
+    const { ctx, replies } = createContextHarness({ command: summaryCommand })
+
+    await summaryCommand.run(ctx)
+    expect(replies[0]).toContain('No summary')
+
+    ctx.db.summaries.upsert(ctx.chat.jid, 'Earlier: talked about cats.', null, ctx.now())
+    await summaryCommand.run(ctx)
+    expect(replies[1]).toContain('cats')
+  })
+})
+
+describe('/reset', () => {
+  it('clears messages and summary for the chat', async () => {
+    const { ctx, replies } = createContextHarness({ command: resetCommand })
+    ctx.db.summaries.upsert(ctx.chat.jid, 'Earlier context.', null, ctx.now())
+    ctx.db.messages.add('m1', ctx.chat.jid, 'user', 'hi', 1, ctx.now())
+
+    await resetCommand.run(ctx)
+
+    expect(ctx.db.summaries.find(ctx.chat.jid)).toBeUndefined()
+    expect(ctx.db.messages.list(ctx.chat.jid)).toEqual([])
+    expect(replies[0]).toContain('cleared')
+  })
+})
+
+describe('/model', () => {
+  it('shows, sets and clears the chat model', async () => {
+    const { ctx, replies } = createContextHarness({ command: modelCommand })
+
+    await modelCommand.run(ctx)
+    expect(replies[0]).toContain('gpt-4o-mini')
+
+    ctx.args = ['gpt-5']
+    await modelCommand.run(ctx)
+    expect(ctx.db.chats.find(ctx.chat.jid)?.model).toBe('gpt-5')
+
+    ctx.args = ['clear']
+    await modelCommand.run(ctx)
+    expect(ctx.db.chats.find(ctx.chat.jid)?.model).toBeNull()
+  })
+})
+
+describe('/stats', () => {
+  it('reports usage for the current day', async () => {
+    const { ctx, replies, chat } = createContextHarness({ command: statsCommand })
+    ctx.db.usage.record(chat.jid, 'u@s.whatsapp.net', 'm', 10, 5, ctx.now())
+
+    await statsCommand.run(ctx)
+
+    expect(replies[0]).toContain('AI tokens today: 15')
+  })
+})

@@ -1,0 +1,164 @@
+import { generateReply, type AssistantDeps } from './ai/assistant.js'
+import { isAutoReplyEligible } from './ai/auto-reply.js'
+import { OpenAiCompatibleProvider } from './ai/openai-compatible.js'
+import { DEFAULT_PERSONA_PROMPT } from './ai/personas.js'
+import { compose, type Middleware } from './commands/middleware/index.js'
+import { createCooldownMiddleware } from './commands/middleware/cooldown.js'
+import { permissionMiddleware } from './commands/middleware/permission.js'
+import { createRateLimitMiddleware } from './commands/middleware/rate-limit.js'
+import { createTimeoutMiddleware } from './commands/middleware/timeout.js'
+import { commands } from './commands/index.js'
+import { createRegistry } from './commands/registry.js'
+import type { BotInfo, CommandContext } from './commands/types.js'
+import { loadConfig, type Config } from './config.js'
+import { systemClock, type Clock } from './core/clock.js'
+import { AppError } from './core/errors.js'
+import { stripDeviceSuffix } from './core/jid.js'
+import { createLogger, type Logger } from './core/logger.js'
+import { openDatabase } from './db/index.js'
+import { createRepositories, type Repositories } from './db/repositories/index.js'
+import { MessageDeduplicator } from './pipeline/dedupe.js'
+import { ChatQueue } from './pipeline/queue.js'
+import { MessageRouter } from './pipeline/router.js'
+import { ReminderScheduler } from './services/reminder-scheduler.js'
+import { VERSION } from './version.js'
+import { BaileysGateway } from './whatsapp/gateway.js'
+
+export interface AppOptions {
+  env?: NodeJS.ProcessEnv
+  clock?: Clock
+  logger?: Logger
+  /** Called when WhatsApp requires manual intervention (e.g. logged out). */
+  onFatal?: (error: Error) => void
+}
+
+export interface App {
+  start(): Promise<void>
+  stop(): Promise<void>
+}
+
+export async function createApp(options: AppOptions = {}): Promise<App> {
+  const config: Config = loadConfig(options.env ?? process.env)
+  const logger = options.logger ?? createLogger(config.logLevel)
+  const clock = options.clock ?? systemClock
+
+  const db = openDatabase(config.databasePath, logger)
+  const repos: Repositories = createRepositories(db)
+  const registry = createRegistry(commands)
+  const queue = new ChatQueue()
+  const dedupe = new MessageDeduplicator()
+
+  repos.personas.ensure(config.defaultPersona, DEFAULT_PERSONA_PROMPT, clock.now())
+
+  const provider = config.openAiApiKey
+    ? new OpenAiCompatibleProvider({
+        baseUrl: config.openAiBaseUrl,
+        apiKey: config.openAiApiKey,
+        defaultModel: config.openAiModel,
+      })
+    : undefined
+
+  const assistantDeps = (): AssistantDeps | undefined =>
+    provider ? { provider, repos, config, logger, now: () => clock.now() } : undefined
+
+  const bot: BotInfo = {
+    name: 'ZirconiumAssistant',
+    version: VERSION,
+    startedAt: clock.now(),
+    prefix: config.commandPrefix,
+  }
+
+  const reminders = new ReminderScheduler({
+    repos,
+    clock,
+    logger,
+    send: (jid, text) => gateway.sendText(jid, text),
+  })
+
+  const gateway = new BaileysGateway({
+    authDir: config.whatsappAuthDir,
+    logger,
+    clock,
+    onReady: () => reminders.start(),
+    onFatal: options.onFatal,
+  })
+
+  const terminal: Middleware = async (ctx: CommandContext) => {
+    await ctx.command.run(ctx)
+  }
+
+  const middleware = compose([
+    permissionMiddleware,
+    createCooldownMiddleware(clock),
+    createRateLimitMiddleware(clock, config.rateLimitPerMinute),
+    createTimeoutMiddleware(config.commandTimeoutMs),
+    terminal,
+  ])
+
+  const router = new MessageRouter({
+    config,
+    registry,
+    repos,
+    queue,
+    logger,
+    clock,
+    bot,
+    reply: (message, text) => gateway.sendText(message.chatJid, text),
+    sendTo: (jid, text) => gateway.sendText(jid, text),
+    reload: () => gateway.reconnect(),
+    isOwnerJid: (jid) => config.ownerJids.has(stripDeviceSuffix(jid)),
+    middleware,
+    ai: provider,
+    onPlainMessage: async (message) => {
+      const text = message.text
+      if (!text) return
+      if (!isAutoReplyEligible(message, gateway.getBotJid())) return
+
+      const chat = repos.chats.find(message.chatJid)
+      if (!chat) return
+
+      const deps = assistantDeps()
+      if (!deps) {
+        await gateway.sendText(message.chatJid, 'AI is not configured. Set OPENAI_API_KEY in the environment.')
+        return
+      }
+
+      await gateway.sendTyping(message.chatJid).catch(() => {})
+      try {
+        const answer = await generateReply(deps, chat, message.senderJid, text)
+        await gateway.sendText(message.chatJid, answer)
+      } catch (error) {
+        if (error instanceof AppError && error.userMessage) {
+          await gateway.sendText(message.chatJid, error.userMessage)
+          return
+        }
+        logger.error({ err: error, chatJid: message.chatJid }, 'AI auto-reply failed')
+        await gateway.sendText(message.chatJid, 'Sorry, the AI request failed. Please try again later.')
+      }
+    },
+  })
+
+  gateway.onMessage((message) => {
+    if (dedupe.isDuplicate(message.id)) return
+    void router.handle(message).catch((error: unknown) => {
+      logger.error({ err: error, chatJid: message.chatJid }, 'failed to handle message')
+    })
+  })
+
+  return {
+    async start() {
+      logger.info({ version: VERSION, prefix: config.commandPrefix }, 'starting ZirconiumAssistant')
+      if (config.ownerJids.size === 0) {
+        logger.warn('OWNER_JIDS is empty; owner commands will be unavailable')
+      }
+      if (!provider) logger.warn('OPENAI_API_KEY is not set; AI commands are disabled')
+      await gateway.connect()
+    },
+    async stop() {
+      logger.info('shutting down')
+      reminders.stop()
+      await gateway.disconnect()
+      db.close()
+    },
+  }
+}

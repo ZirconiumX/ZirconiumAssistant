@@ -1,0 +1,10 @@
+services:
+  zirconium-assistant:
+    build: .
+    container_name: zirconium-assistant
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data

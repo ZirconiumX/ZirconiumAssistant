@@ -1,0 +1,368 @@
+# ZirconiumAssistant — System Design
+
+| | |
+|---|---|
+| **Status** | Draft, approved for implementation |
+| **Version** | 3.0 |
+| **Last updated** | 2026-12-14 |
+| **Stack** | TypeScript, Node.js, Baileys, SQLite, OpenAI-compatible API |
+
+## 1. Overview
+
+ZirconiumAssistant is a WhatsApp assistant built around a **command framework**. Users interact with the bot through prefixed commands (for example `/help` and `/remind`). Artificial intelligence is an **optional supporting capability** (roughly 40% of the product surface): it powers explicit AI commands such as `/ask`, and an opt-in auto-reply mode that can be enabled per chat. The AI never replies on its own unless the chat has enabled that mode.
+
+The primary design goal is a small, predictable, extensible command platform. Adding a feature should mean adding one command module, not modifying the core.
+
+### 1.1 Goals
+
+- A reliable command engine with permissions, cooldowns, rate limiting and timeouts.
+- A clean WhatsApp adapter built on Baileys, isolated behind an interface.
+- Optional AI features with per-chat memory, personas and token budgeting.
+- Multi-chat isolation: every chat has its own settings, memory and history.
+- Testability without touching WhatsApp or an AI provider.
+
+### 1.2 Non-goals
+
+- Full conversational AI as the default behavior. AI is opt-in and command-scoped.
+- A web dashboard. Administration happens through owner commands in WhatsApp.
+- Multi-tenant deployment. One bot instance serves one WhatsApp account.
+
+## 2. Design Principles
+
+1. **Command-first.** Ordinary messages are ignored unless the chat has AI mode enabled.
+2. **Explicit AI.** AI is invoked only by commands that declare `needsAi`, or by AI mode. There are no hidden model calls.
+3. **Modular commands.** Each command is an isolated module with metadata; the registry discovers them in one place.
+4. **Interface boundaries.** WhatsApp, AI and persistence are accessed through interfaces so every layer can be faked in tests.
+5. **Safe by default.** Owner allowlist, rate limits, input caps, parameterized SQL, and AI output is never executed as a command.
+
+## 3. Architecture
+
+```
+WhatsApp (Baileys)
+      │ raw event
+      ▼
+Adapter layer ── normalize → dedupe → filter → media guard
+      │ InternalMessage
+      ▼
+Router ── parse ──► command? ──► middleware chain ──► Command.run(ctx)
+      │                │
+      │                └─► AI mode on? ──► AI pipeline ──► reply
+      ▼
+AI layer (provider, prompt, memory, budget)   Persistence (SQLite repositories)
+      │
+      ▼
+Sender (chunking, typing indicator)
+```
+
+The composition root (`src/app.ts`) wires concrete implementations together. Only this file knows about Baileys, the OpenAI SDK and SQLite at the same time.
+
+### 3.1 Interfaces
+
+```ts
+interface WhatsAppGateway {
+  sendText(jid: string, text: string): Promise<void>
+  sendTyping(jid: string): Promise<void>
+  onMessage(handler: (msg: InternalMessage) => void): void
+  connect(): Promise<void>
+  disconnect(): Promise<void>
+}
+
+interface AiProvider {
+  complete(request: CompletionRequest): Promise<CompletionResult>
+}
+```
+
+## 4. Repository Layout
+
+```
+src/
+  index.ts                   # bootstrap and signal handling
+  app.ts                     # composition root
+  config.ts                  # environment → typed Config (zod)
+
+  whatsapp/
+    client.ts                # Baileys socket lifecycle and reconnect
+    auth.ts                  # authentication state
+    normalizer.ts            # Baileys message → InternalMessage
+    sender.ts                # chunked replies, typing indicator
+    gateway.ts               # WhatsAppGateway implementation
+    types.ts                 # InternalMessage, gateway contract
+
+  pipeline/
+    router.ts                # command vs AI vs ignore
+    parser.ts                # prefix, command name, args, flags
+    context.ts               # CommandContext factory
+    queue.ts                 # serial queue per chat
+    dedupe.ts                # duplicate message suppression
+
+  commands/
+    registry.ts              # command lookup by name and alias
+    types.ts                 # Command, CommandContext
+    index.ts                 # registration of all commands
+    middleware/              # permission, cooldown, rate limit, timeout
+    general/                 # help, ping, status
+    utility/                 # remind, calc
+    owner/                   # ai, model, persona, stats, broadcast, reload
+    ai/                      # ask, reset, summary
+
+  services/                  # background jobs (reminder scheduler)
+
+  ai/                        # provider, prompt, memory, budget, auto-reply
+  db/
+    index.ts                 # open database, apply migrations
+    migrations/              # versioned SQL migrations
+    repositories/            # chats, users, personas, settings
+
+  core/
+    logger.ts                # pino logger
+    errors.ts                # error taxonomy
+    clock.ts                 # injectable clock
+    text.ts                  # chunking and text utilities
+
+test/
+  unit/
+  fixtures/
+```
+
+## 5. Technology Stack
+
+| Concern | Choice | Rationale |
+|---|---|---|
+| WhatsApp | `@whiskeysockets/baileys` | Selected by the project owner |
+| Runtime | Node.js ≥ 20, TypeScript strict | |
+| Database | SQLite via `better-sqlite3`, WAL mode | Single-file, fast, zero operations |
+| AI | `openai` SDK with configurable `baseURL` | Works with OpenAI, OpenRouter, Ollama |
+| Validation | `zod` | Environment and command arguments |
+| Logging | `pino` | Structured, low-overhead logs |
+| Testing | `vitest` | Fast, TypeScript-native |
+| Deployment | Docker or systemd | |
+
+## 6. Configuration
+
+All configuration is read from the environment and validated with zod at startup. The process fails fast with an actionable message when configuration is invalid.
+
+```env
+NODE_ENV=production
+LOG_LEVEL=info
+
+COMMAND_PREFIX=/
+WHATSAPP_AUTH_DIR=./data/auth
+DATABASE_PATH=./data/zirconium.db
+OWNER_JIDS=628xxxxxxxxx
+
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-4o-mini
+DEFAULT_PERSONA=zircon
+AI_MODE_DEFAULT=off
+MEMORY_WINDOW_TOKENS=4000
+SUMMARY_TRIGGER_TOKENS=3000
+DAILY_TOKEN_LIMIT=50000
+
+RATE_LIMIT_PER_MINUTE=10
+MAX_INPUT_CHARS=2000
+COMMAND_TIMEOUT_MS=30000
+```
+
+Phone numbers in `OWNER_JIDS` are normalized to WhatsApp JIDs (`<number>@s.whatsapp.net`) at load time.
+
+## 7. Domain Model
+
+### 7.1 Internal Message
+
+Every adapter produces a normalized structure; nothing downstream sees Baileys types.
+
+```ts
+interface InternalMessage {
+  id: string
+  chatJid: string
+  senderJid: string
+  isGroup: boolean
+  fromMe: boolean
+  text: string | null
+  hasMedia: boolean
+  mentions: string[]
+  quotedId?: string
+  timestamp: number   // epoch milliseconds
+  receivedAt: number  // epoch milliseconds
+}
+```
+
+Adapter rules:
+
+- Ignore status broadcasts, newsletters and system messages.
+- Suppress duplicates by message id (bounded LRU set).
+- Treat `fromMe` messages as owner-issued commands, but never trigger AI auto-reply for them.
+- In groups, commands work normally; AI auto-reply requires mentioning the bot.
+- Media-only messages are ignored in the MVP.
+
+## 8. Command Framework
+
+### 8.1 Command Contract
+
+```ts
+type CommandCategory = 'general' | 'utility' | 'owner' | 'ai'
+
+interface Command {
+  name: string
+  aliases?: string[]
+  category: CommandCategory
+  description: string
+  usage?: string
+  scope?: Array<'dm' | 'group'>       // default: both
+  permission?: 'user' | 'owner'       // default: user
+  cooldown?: number                  // seconds, per user
+  needsAi?: boolean                  // AI provider is injected only when true
+  run(ctx: CommandContext): Promise<void>
+}
+
+interface CommandContext {
+  message: InternalMessage
+  command: Command
+  args: string[]
+  flags: Record<string, string>
+  isOwner: boolean
+  chat: ChatRecord
+  bot: BotInfo
+  reply(text: string): Promise<void>
+  db: Repositories
+  ai?: AiProvider
+  logger: Logger
+  now(): number
+}
+```
+
+### 8.2 Parsing
+
+- The prefix is configurable (`COMMAND_PREFIX`, default `/`).
+- Grammar: `/<name> [args...] [--flag value | --flag=value]`.
+- Names are case-insensitive; aliases are indexed by the registry.
+- Unknown commands are silently ignored to avoid noise in busy chats.
+
+### 8.3 Middleware Chain
+
+Middleware executes in order and stops when a stage rejects:
+
+1. **permission** — rejects owner-only commands from other users.
+2. **cooldown** — per user, per command.
+3. **rate-limit** — token bucket per user per minute.
+4. **timeout** — bounds command execution time.
+5. **run** — executes the command and maps errors to user-facing messages.
+
+A **serial queue per chat** prevents overlapping replies in the same conversation.
+
+### 8.4 Command Catalog
+
+| Category | Command | Purpose |
+|---|---|---|
+| general | `/help`, `/menu` | Generated from registry metadata |
+| general | `/ping` | Handling latency and uptime |
+| general | `/status` | Version, uptime, chat and user counts |
+| utility | `/remind <duration> <text>` | Persistent reminder |
+| utility | `/calc <expression>` | Safe arithmetic evaluator |
+| utility | `/translate <lang> <text>` | AI-backed translation |
+| owner | `/ai on\|off` | Toggle AI mode per chat |
+| owner | `/persona set\|create\|list` | Manage personas |
+| owner | `/model <name>` | Change active model |
+| owner | `/broadcast <text>` | Send to many chats |
+| owner | `/stats` | Token usage and cost |
+| owner | `/reload` | Reconnect the socket |
+| ai | `/ask <question>` | AI with conversation memory |
+| ai | `/reset` | Clear AI memory for the chat |
+| ai | `/summary` | Summarize AI conversation |
+
+Phases 1–3 implement the general commands; the rest follow in phases 4–5.
+
+## 9. AI Subsystem (40%)
+
+- **Invocation:** only from commands declaring `needsAi`, or when `ai_mode` is enabled for the chat.
+- **Provider:** OpenAI-compatible chat completions; `baseURL`, key and model are configurable.
+- **Prompt construction:** system persona + rolling summary + recent message window.
+- **Memory:**
+  - The window is bounded by a token budget (default 4000).
+  - When the budget is exceeded, older messages are summarized into a single rolling summary and compacted from the message log.
+  - `/reset` clears both window and summary for the chat.
+- **Budget guard:** per-user daily token limit; requests over the limit are rejected with a clear message.
+- **Usage accounting:** prompt and completion tokens are recorded for `/stats`.
+- **Safety:** model output is plain text; it is never parsed as a command.
+
+## 10. Persistence
+
+SQLite in WAL mode with versioned, transactional migrations.
+
+| Table | Columns |
+|---|---|
+| `chats` | jid PK, type, name, ai_mode, persona_id, model, timestamps |
+| `users` | jid PK, name, timestamps |
+| `personas` | id PK, name UNIQUE, system_prompt, created_at |
+| `messages` | id PK, chat_jid FK, role, content, tokens, created_at |
+| `summaries` | chat_jid PK/FK, summary, up_to_message_id, updated_at |
+| `reminders` | id PK, chat_jid, sender_jid, message, due_at, sent_at |
+| `usage_log` | id PK, chat_jid, sender_jid, model, prompt_tokens, completion_tokens, created_at |
+| `settings` | key PK, value |
+| `migrations` | version PK, name, applied_at |
+
+Indexes: `messages(chat_jid, created_at)`, `reminders(due_at)`.
+
+Repositories expose typed records and hide SQL from the rest of the application.
+
+## 11. Security
+
+- Owner allowlist from the environment; owner commands are inaccessible to other users.
+- Per-user rate limits and per-command cooldowns.
+- Input length caps and (later) media size limits.
+- API keys are never logged.
+- No `eval`; arithmetic uses a dedicated parser.
+- All SQL is parameterized.
+- Baileys auth files are written with restrictive permissions and `data/` is gitignored.
+
+## 12. Observability and Error Handling
+
+- Structured logs (`pino`) with `chatJid`, `command`, duration and error context.
+- Error taxonomy: `ConfigError`, `CommandError` (safe to show), `ProviderError` (retryable), `RateLimitError`, `DbError`.
+- `/status` and `/stats` act as in-chat health checks.
+- Graceful shutdown closes the socket, flushes the database and exits.
+
+## 13. Testing Strategy
+
+- **Unit:** parser, registry, middleware, prompt builder, memory window, text chunking.
+- **Integration:** fake WhatsApp gateway, fake AI provider, in-memory SQLite; feed synthetic messages and assert replies.
+- No real WhatsApp or AI connections in CI.
+- Every command ships with at least one test.
+
+## 14. Deployment
+
+- Multi-stage `Dockerfile` plus `docker-compose` with a `./data` volume.
+- Alternatively, a systemd unit.
+- One QR scan on first run; the session persists in `WHATSAPP_AUTH_DIR`.
+- Regular backups of the SQLite file.
+
+## 15. Roadmap
+
+| Phase | Deliverables |
+|---|---|
+| 1. Foundation | Bootstrap, config, logger, database, migrations, repositories, error taxonomy |
+| 2. WhatsApp | Connection and QR, normalizer, sender, reconnect with backoff |
+| 3. Command framework | Parser, registry, middleware, serial queue, `/help`, `/ping`, `/status` |
+| 4. Utility and owner commands | Reminders, calculator, AI-mode toggle, personas |
+| 5. AI subsystem | Provider, `/ask`, memory, summaries, budget guard |
+| 6. Hardening | Test coverage, rate limits, Docker, documentation |
+
+## 16. Risks and Mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Baileys is an unofficial client; account bans are possible | Conservative usage, no bulk messaging |
+| AI costs grow unexpectedly | AI off by default, budget guard, usage accounting |
+| SQLite contention | WAL mode, serial queue per chat |
+| Auth session leakage | Restrictive file permissions, `data/` never committed |
+
+## 17. Decisions
+
+| Topic | Decision |
+|---|---|
+| Command prefix | `/` by default, configurable |
+| Group support | Supported by the adapter from phase 2; AI requires a mention |
+| Bot language | English user-facing strings; localization deferred |
+| AI scope | Commands only, plus opt-in auto-reply mode |
+| Database | SQLite via better-sqlite3 |
