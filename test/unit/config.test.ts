@@ -16,7 +16,7 @@ describe('loadConfig', () => {
   })
 
   it('normalizes owner phone numbers and JIDs', () => {
-    const config = loadConfig({ OWNER_JIDS: '628111, 628222@s.whatsapp.net' })
+    const config = loadConfig({ WHATSAPP_AUTH_METHOD: 'qr', OWNER_JIDS: '628111, 628222@s.whatsapp.net' })
     expect([...config.ownerJids].sort()).toEqual([
       '628111@s.whatsapp.net',
       '628222@s.whatsapp.net',
@@ -24,7 +24,11 @@ describe('loadConfig', () => {
   })
 
   it('parses numeric values from the environment', () => {
-    const config = loadConfig({ RATE_LIMIT_PER_MINUTE: '5', DAILY_TOKEN_LIMIT: '1000' })
+    const config = loadConfig({
+      WHATSAPP_AUTH_METHOD: 'qr',
+      RATE_LIMIT_PER_MINUTE: '5',
+      DAILY_TOKEN_LIMIT: '1000',
+    })
     expect(config.rateLimitPerMinute).toBe(5)
     expect(config.dailyTokenLimit).toBe(1000)
   })

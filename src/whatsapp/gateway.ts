@@ -133,7 +133,9 @@ export class BaileysGateway implements WhatsAppGateway {
         creds: state.creds,
         keys: makeCacheableSignalKeyStore(state.keys, baileysLogger),
       },
-      browser: Browsers.ubuntu('ZirconiumAssistant'),
+      // Official WhatsApp Web identity. Custom app names can be refused
+      // during pairing-code authentication (Baileys #3129).
+      browser: Browsers.macOS('Chrome'),
       markOnlineOnConnect: false,
       syncFullHistory: false,
       emitOwnEvents: false,
