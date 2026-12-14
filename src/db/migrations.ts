@@ -112,4 +112,70 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_scheduled_due ON scheduled_messages(due_at);
     `,
   },
+  {
+    version: 4,
+    name: 'productivity, admin and xp',
+    sql: `
+      CREATE TABLE todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_jid TEXT NOT NULL,
+        sender_jid TEXT NOT NULL,
+        content TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+        created_at INTEGER NOT NULL,
+        done_at INTEGER
+      );
+      CREATE INDEX idx_todos_chat ON todos(chat_jid, done, created_at);
+
+      CREATE TABLE notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_jid TEXT NOT NULL,
+        sender_jid TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_notes_chat ON notes(chat_jid, created_at);
+
+      CREATE TABLE bookmarks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_jid TEXT NOT NULL,
+        sender_jid TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_bookmarks_chat ON bookmarks(chat_jid, created_at);
+
+      CREATE TABLE command_state (
+        command TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE group_settings (
+        chat_jid TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (chat_jid, key)
+      );
+
+      CREATE TABLE warnings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_jid TEXT NOT NULL,
+        user_jid TEXT NOT NULL,
+        reason TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_warnings_chat_user ON warnings(chat_jid, user_jid);
+
+      CREATE TABLE xp (
+        chat_jid TEXT NOT NULL,
+        user_jid TEXT NOT NULL,
+        xp INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (chat_jid, user_jid)
+      );
+    `,
+  },
 ]

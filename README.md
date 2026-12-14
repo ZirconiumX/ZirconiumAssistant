@@ -12,14 +12,30 @@ Commands are the core of the product. AI is an opt-in capability (approximately 
 - SQLite persistence with versioned migrations
 - Structured logging with pino
 - Owner-only administration commands
+- Group management (members, admins, mute, invite links, warnings) with permission checks
+- Productivity commands (todos, notes, bookmarks, polls) and media utilities (stickers, QR, audio)
+- Web lookups: dictionary, GitHub, npm, Wikipedia, weather, currency, lyrics
+- Fun and engagement commands with XP, ranks and a leaderboard
 - Agentic AI (OpenAI-compatible tool calling) with calculator, time, reminders, durable facts, conversation memory search, chat/group info, bot-command execution and web search/fetch/research tools
 - Confirmation flow for destructive agent actions (`/confirm`, `/cancel`)
 - Optional AI replies with personas, per-chat memory and rolling summaries
 - Opt-in AI auto-reply mode per chat, with a daily token budget
 
-Implemented so far: `/help`, `/ping`, `/status`, `/confirm`, `/cancel`, `/remind`, `/calc`, `/ask`, `/reset`, `/summary`, `/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`.
+## Commands
 
-> Owner-only commands (`/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`) require your number to be listed in `OWNER_JIDS`.
+**93 commands** are registered (aliases not counted). Send `/help` in chat for the live list, or `/help <command>` for details.
+
+| Category | Highlights |
+|---|---|
+| General | `/help`, `/ping`, `/status`, `/about`, `/id`, `/plugins`, `/confirm`, `/cancel`, `/pending` |
+| Utility | `/remind`, `/calc`, `/todo`, `/note`, `/poll`, `/hash`, `/base64`, `/unit`, `/random`, `/reminders`, `/wiki`, `/weather`, `/currency`, `/lyrics`, ... |
+| Media | `/sticker`, `/toimg`, `/qr`, `/audio`, `/tovn` |
+| Fun | `/8ball`, `/quote`, `/joke`, `/trivia`, `/ship`, `/rate`, `/rank`, `/leaderboard` |
+| Group | `/groupinfo`, `/kick`, `/promote`, `/demote`, `/mute`, `/tagall`, `/warn`, `/grouplink`, ... |
+| AI | `/ask`, `/reset`, `/summary` |
+| Owner | `/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`, `/backup`, `/enable`, `/disable`, `/restart`, `/block`, `/join`, `/leave`, ... |
+
+> Owner-only commands require your number to be listed in `OWNER_JIDS`. Group commands require the bot (and often the sender) to be a group admin.
 
 ## Quick Start
 
@@ -93,9 +109,9 @@ src/
   whatsapp/   Baileys adapter: socket lifecycle, normalization, sending
   pipeline/   Command parsing, routing, per-chat queue, deduplication
   commands/   Command contracts, registry, middleware, command modules
-  services/   Background jobs (reminder scheduler)
+  services/   Background jobs (reminder and scheduled-message schedulers)
   db/         SQLite setup, migrations and repositories
-  ai/         AI provider, memory, summaries and auto-reply eligibility
+  ai/         Agent loop, provider, tools, memory, facts and pending actions
   core/       Logging, errors, clock, text, duration, calculator and JID utilities
 test/         Unit and integration tests (no real WhatsApp or AI calls)
 docs/         Design documentation
@@ -111,6 +127,7 @@ The full design is documented in [`docs/design.md`](docs/design.md).
 4. ✅ Utility and owner commands: reminders (with scheduler), calculator, AI mode toggle, personas
 5. ✅ AI subsystem: agentic tool calling, `/ask`, memory, summaries, token budget, auto-reply mode
 6. ✅ Hardening: broader test coverage, Docker deployment, documentation
+7. ✅ Expanded command catalog: 93 commands across general, utility, media, fun, group, AI and owner categories
 
 ## License
 

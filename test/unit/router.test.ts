@@ -13,6 +13,7 @@ import { createRepositories } from '../../src/db/repositories/index.js'
 import { ChatQueue } from '../../src/pipeline/queue.js'
 import { MessageRouter } from '../../src/pipeline/router.js'
 import { PendingActionStore } from '../../src/ai/pending-actions.js'
+import { createFakeWhatsAppActions } from '../fixtures/whatsapp.js'
 import type { InternalMessage } from '../../src/whatsapp/types.js'
 import { makeCommand, makeMessage } from '../fixtures/context.js'
 
@@ -47,6 +48,7 @@ function setup(options: {
       replies.push({ jid, text })
     },
     pendingActions: new PendingActionStore(),
+    whatsapp: createFakeWhatsAppActions(),
     isOwnerJid: (jid) => jid === OWNER_JID,
     middleware: compose([
       permissionMiddleware,

@@ -1,5 +1,7 @@
 import type { DatabaseHandle } from '../types.js'
 import { ChatRepository } from './chats.js'
+import { CommandStateRepository, GroupSettingsRepository, WarningRepository, XpRepository } from './admin.js'
+import { BookmarkRepository, NoteRepository, TodoRepository } from './productivity.js'
 import { FactRepository } from './facts.js'
 import { MessageRepository } from './messages.js'
 import { PersonaRepository } from './personas.js'
@@ -21,6 +23,13 @@ export interface Repositories {
   usage: UsageRepository
   facts: FactRepository
   scheduledMessages: ScheduledMessageRepository
+  todos: TodoRepository
+  notes: NoteRepository
+  bookmarks: BookmarkRepository
+  commandState: CommandStateRepository
+  groupSettings: GroupSettingsRepository
+  warnings: WarningRepository
+  xp: XpRepository
 }
 
 export function createRepositories(db: DatabaseHandle): Repositories {
@@ -35,5 +44,12 @@ export function createRepositories(db: DatabaseHandle): Repositories {
     usage: new UsageRepository(db),
     facts: new FactRepository(db),
     scheduledMessages: new ScheduledMessageRepository(db),
+    todos: new TodoRepository(db),
+    notes: new NoteRepository(db),
+    bookmarks: new BookmarkRepository(db),
+    commandState: new CommandStateRepository(db),
+    groupSettings: new GroupSettingsRepository(db),
+    warnings: new WarningRepository(db),
+    xp: new XpRepository(db),
   }
 }

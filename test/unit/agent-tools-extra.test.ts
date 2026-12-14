@@ -24,7 +24,15 @@ function setup(env: NodeJS.ProcessEnv = {}) {
     isOwner: false,
     message: makeMessage({ chatJid: chat.jid, isGroup: true }),
     invokeCommand: async () => 'command output',
-    getGroupInfo: async () => ({ subject: 'Test Group', description: 'A group', participants: 3 }),
+    getGroupInfo: async () => ({
+      subject: 'Test Group',
+      description: 'A group',
+      participants: [
+        { id: '628000@s.whatsapp.net', admin: 'admin' },
+        { id: '628111@s.whatsapp.net', admin: null },
+      ],
+      announce: false,
+    }),
   }
   return { db, repos, clock, config, tools, ctx, chat }
 }

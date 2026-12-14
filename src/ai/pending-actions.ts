@@ -47,6 +47,12 @@ export class PendingActionStore {
     this.actions.delete(this.key(chatJid, senderJid))
   }
 
+  /** Pending actions for this chat and sender (at most one per key). */
+  list(chatJid: string, senderJid: string, now: number): PendingAction[] {
+    const action = this.peek(chatJid, senderJid, now)
+    return action ? [action] : []
+  }
+
   private key(chatJid: string, senderJid: string): string {
     return `${chatJid}:${senderJid}`
   }

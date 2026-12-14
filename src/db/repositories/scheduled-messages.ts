@@ -49,4 +49,29 @@ export class ScheduledMessageRepository {
       .get() as { count: number }
     return row.count
   }
+
+  listPending(chatJid: string, limit = 10): ScheduledMessageRecord[] {
+    return (
+      this.db
+        .prepare(
+          'SELECT * FROM scheduled_messages WHERE chat_jid = ? AND sent_at IS NULL ORDER BY due_at LIMIT ?',
+        )
+        .all(chatJid, limit) as ScheduledMessageRow[]
+    ).map(mapRow)
+  }
+
+  findPendingById(chatJid: string, id: number): ScheduledMessageRecord | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM scheduled_messages WHERE chat_jid = ? AND id = ? AND sent_at IS NULL')
+      .get(chatJid, id) as ScheduledMessageRow | undefined
+    return row ? mapRow(row) : undefined
+  }
+
+  deletePending(chatJid: string, id: number): boolean {
+    return (
+      this.db
+        .prepare('DELETE FROM scheduled_messages WHERE chat_jid = ? AND id = ? AND sent_at IS NULL')
+        .run(chatJid, id).changes > 0
+    )
+  }
 }

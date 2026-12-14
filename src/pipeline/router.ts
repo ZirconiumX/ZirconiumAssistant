@@ -7,7 +7,7 @@ import type { Clock } from '../core/clock.js'
 import { AppError } from '../core/errors.js'
 import type { Logger } from '../core/logger.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage } from '../whatsapp/types.js'
+import type { InternalMessage, WhatsAppActions } from '../whatsapp/types.js'
 import { buildCommandContext, type ContextDependencies } from './context.js'
 import { parseCommand } from './parser.js'
 import type { ChatQueue } from './queue.js'
@@ -24,7 +24,10 @@ export interface MessageRouterOptions {
   sendTo: (jid: string, text: string) => Promise<void>
   reload?: () => Promise<void>
   pendingActions: PendingActionStore
+  whatsapp: WhatsAppActions
+  restart?: () => void
   runAgent?: (message: InternalMessage, prompt: string) => Promise<string>
+  isCommandEnabled?: (name: string) => boolean
   isOwnerJid: (jid: string) => boolean
   /** Composed middleware chain that eventually runs the command. */
   middleware: (ctx: CommandContext) => Promise<void>
@@ -62,6 +65,10 @@ export class MessageRouter {
 
     const command = this.options.registry.resolve(parsed.name)
     if (!command) return
+    if (this.options.isCommandEnabled && !this.options.isCommandEnabled(command.name)) {
+      await this.options.reply(message, `The /${command.name} command is currently disabled.`)
+      return
+    }
 
     await this.options.queue.run(message.chatJid, async () => {
       const ctx = await buildCommandContext(message, command, parsed, this.contextDependencies(message))
@@ -100,10 +107,12 @@ export class MessageRouter {
       reply: (text) => this.options.reply(message, text),
       sendTo: this.options.sendTo,
       pendingActions: this.options.pendingActions,
+      whatsapp: this.options.whatsapp,
       isOwnerJid: this.options.isOwnerJid,
     }
     if (this.options.ai) deps.ai = this.options.ai
     if (this.options.reload) deps.reload = this.options.reload
+    if (this.options.restart) deps.restart = this.options.restart
     if (this.options.runAgent) deps.runAgent = this.options.runAgent
     return deps
   }

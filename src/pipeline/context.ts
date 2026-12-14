@@ -4,7 +4,7 @@ import type { Config } from '../config.js'
 import type { Clock } from '../core/clock.js'
 import type { Logger } from '../core/logger.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage } from '../whatsapp/types.js'
+import type { InternalMessage, WhatsAppActions } from '../whatsapp/types.js'
 import type { CommandRegistry } from '../commands/registry.js'
 import type { BotInfo, Command, CommandContext } from '../commands/types.js'
 import type { ParsedCommand } from './parser.js'
@@ -20,6 +20,8 @@ export interface ContextDependencies {
   sendTo: (jid: string, text: string) => Promise<void>
   reload?: () => Promise<void>
   pendingActions: PendingActionStore
+  whatsapp: WhatsAppActions
+  restart?: () => void
   runAgent?: (message: InternalMessage, prompt: string) => Promise<string>
   isOwnerJid: (jid: string) => boolean
   ai?: AiProvider
@@ -60,6 +62,7 @@ export async function buildCommandContext(
     reply: deps.reply,
     sendTo: deps.sendTo,
     pendingActions: deps.pendingActions,
+    whatsapp: deps.whatsapp,
     db: deps.repos,
     logger: deps.logger,
     now: () => deps.clock.now(),
@@ -67,6 +70,7 @@ export async function buildCommandContext(
 
   if (deps.ai && command.needsAi) ctx.ai = deps.ai
   if (deps.reload) ctx.reload = deps.reload
+  if (deps.restart) ctx.restart = deps.restart
   if (deps.runAgent) ctx.runAgent = (prompt) => deps.runAgent!(message, prompt)
 
   return ctx

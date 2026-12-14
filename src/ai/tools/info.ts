@@ -64,7 +64,8 @@ export function groupInfoTool(): AgentTool {
         [
           `Subject: ${info.subject}`,
           `Description: ${info.description ?? '(none)'}`,
-          `Participants: ${info.participants}`,
+          `Participants: ${info.participants.length}`,
+          `Announce mode: ${info.announce ? 'ON' : 'OFF'}`,
         ].join('\n'),
       )
     },

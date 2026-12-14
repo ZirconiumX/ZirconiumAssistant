@@ -28,6 +28,15 @@ describe('PendingActionStore', () => {
     expect(store.peek('chat', 'user', 1000)).toBeUndefined()
   })
 
+  it('lists pending actions for a chat and sender', () => {
+    const store = new PendingActionStore()
+    store.set('chat', 'user', { description: 'do it', execute: async () => '' }, 0)
+
+    expect(store.list('chat', 'user', 0)).toHaveLength(1)
+    expect(store.list('chat', 'other', 0)).toHaveLength(0)
+    expect(store.list('other', 'user', 0)).toHaveLength(0)
+  })
+
   it('clears an action', () => {
     const store = new PendingActionStore()
     store.set('chat', 'user', { description: 'x', execute: async () => '' }, 0)

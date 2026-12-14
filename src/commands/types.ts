@@ -5,10 +5,10 @@ import type { Clock } from '../core/clock.js'
 import type { Logger } from '../core/logger.js'
 import type { ChatRecord } from '../db/records.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage } from '../whatsapp/types.js'
+import type { InternalMessage, WhatsAppActions } from '../whatsapp/types.js'
 import type { CommandRegistry } from './registry.js'
 
-export type CommandCategory = 'general' | 'utility' | 'owner' | 'ai'
+export type CommandCategory = 'general' | 'utility' | 'group' | 'owner' | 'ai'
 
 export interface BotInfo {
   name: string
@@ -53,6 +53,10 @@ export interface CommandContext {
   reload?(): Promise<void>
   /** Pending agent actions awaiting /confirm or /cancel. */
   pendingActions: PendingActionStore
+  /** WhatsApp operations available to commands (group management, media, polls...). */
+  whatsapp: WhatsAppActions
+  /** Requests a process restart, when the runtime supports it. */
+  restart?(): void
   /** Runs the AI agent for this message, when AI is configured. */
   runAgent?: (prompt: string) => Promise<string>
   db: Repositories

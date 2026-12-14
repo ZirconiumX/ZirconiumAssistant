@@ -100,18 +100,21 @@ src/
     types.ts                 # Command, CommandContext
     index.ts                 # registration of all commands
     middleware/              # permission, cooldown, rate limit, timeout
-    general/                 # help, ping, status
-    utility/                 # remind, calc
-    owner/                   # ai, model, persona, stats, broadcast, reload
+    general/                 # help, ping, status, confirm, pending, about...
+    utility/                 # reminders, calculator, productivity, lookups
+    group/                   # group management and moderation
+    fun/                     # games, rank and leaderboard
+    media/                   # sticker, QR, audio conversion
+    owner/                   # administration and system commands
     ai/                      # ask, reset, summary
 
-  services/                  # background jobs (reminder scheduler)
+  services/                  # reminder and scheduled-message schedulers
 
   ai/                        # agent loop, provider, tools, memory, pending actions
   db/
     index.ts                 # open database, apply migrations
     migrations/              # versioned SQL migrations
-    repositories/            # chats, users, personas, settings
+    repositories/            # chats, users, personas, messages, facts, todos...
 
   core/
     logger.ts                # pino logger
@@ -129,7 +132,7 @@ test/
 | Concern | Choice | Rationale |
 |---|---|---|
 | WhatsApp | `@whiskeysockets/baileys` | Selected by the project owner |
-| Runtime | Node.js ≥ 20, TypeScript strict | |
+| Runtime | Node.js ≥ 22.9, TypeScript strict | `--env-file-if-exists` for `.env` loading |
 | Database | SQLite via `better-sqlite3`, WAL mode | Single-file, fast, zero operations |
 | AI | `openai` SDK with configurable `baseURL` | Works with OpenAI, OpenRouter, Ollama |
 | Validation | `zod` | Environment and command arguments |
@@ -258,26 +261,19 @@ A **serial queue per chat** prevents overlapping replies in the same conversatio
 
 ### 8.4 Command Catalog
 
-| Category | Command | Purpose |
-|---|---|---|
-| general | `/help`, `/menu` | Generated from registry metadata |
-| general | `/ping` | Handling latency and uptime |
-| general | `/status` | Version, uptime, chat and user counts |
-| general | `/confirm`, `/cancel` | Approve or discard a pending agent action |
-| utility | `/remind <duration> <text>` | Persistent reminder |
-| utility | `/calc <expression>` | Safe arithmetic evaluator |
-| utility | `/translate <lang> <text>` | AI-backed translation |
-| owner | `/ai on\|off` | Toggle AI mode per chat |
-| owner | `/persona set\|create\|list` | Manage personas |
-| owner | `/model <name>` | Change active model |
-| owner | `/broadcast <text>` | Send to many chats |
-| owner | `/stats` | Token usage and cost |
-| owner | `/reload` | Reconnect the socket |
-| ai | `/ask <question>` | AI with conversation memory |
-| ai | `/reset` | Clear AI memory for the chat |
-| ai | `/summary` | Summarize AI conversation |
+The registry currently contains **93 unique commands** (aliases excluded). `/help` is generated from registry metadata, so the live list always matches the code.
 
-Phases 1–3 implement the general commands; the rest follow in phases 4–5.
+| Category | Commands |
+|---|---|
+| general | `/help`, `/ping`, `/status`, `/about`, `/uptime`, `/id`, `/plugins`, `/confirm`, `/cancel`, `/pending`, `/clearpending` |
+| utility | `/remind`, `/calc`, `/todo`, `/note`, `/bookmark`, `/poll`, `/countdown`, `/age`, `/random`, `/dice`, `/coinflip`, `/uuid`, `/password`, `/base64`, `/hash`, `/time`, `/epoch`, `/unit`, `/reminders`, `/cancelreminder`, `/schedules`, `/cancelschedule`, `/define`, `/github`, `/npm`, `/wiki`, `/weather`, `/currency`, `/lyrics` |
+| media | `/sticker`, `/toimg`, `/qr`, `/audio`, `/tovn` |
+| fun | `/8ball`, `/quote`, `/joke`, `/trivia`, `/ship`, `/rate`, `/rank`, `/leaderboard` |
+| group | `/groupinfo`, `/admins`, `/participants`, `/tagall`, `/kick`, `/addmember`, `/promote`, `/demote`, `/mute`, `/unmute`, `/groupname`, `/groupdesc`, `/grouplink`, `/revoke`, `/warn`, `/warnings`, `/resetwarn` |
+| ai | `/ask`, `/reset`, `/summary` |
+| owner | `/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`, `/usage`, `/settings`, `/chats`, `/users`, `/backup`, `/export`, `/enable`, `/disable`, `/restart`, `/block`, `/unblock`, `/join`, `/leave`, `/logs` |
+
+Commands may be disabled at runtime by the owner (`/disable`), checked by the router before dispatch. Group commands require group scope and the relevant admin rights.
 
 ## 9. AI Subsystem (40%) — Agentic
 
@@ -322,6 +318,13 @@ SQLite in WAL mode with versioned, transactional migrations.
 | `usage_log` | id PK, chat_jid, sender_jid, model, prompt_tokens, completion_tokens, created_at |
 | `facts` | id PK, chat_jid, content, created_at |
 | `scheduled_messages` | id PK, chat_jid, sender_jid, message, due_at, sent_at |
+| `todos` | id PK, chat_jid, sender_jid, content, done, created_at, done_at |
+| `notes` | id PK, chat_jid, sender_jid, title, content, created_at |
+| `bookmarks` | id PK, chat_jid, sender_jid, content, created_at |
+| `command_state` | command PK, enabled, updated_at |
+| `group_settings` | chat_jid + key PK, value, updated_at |
+| `warnings` | id PK, chat_jid, user_jid, reason, created_at |
+| `xp` | chat_jid + user_jid PK, xp, updated_at |
 | `settings` | key PK, value |
 | `migrations` | version PK, name, applied_at |
 

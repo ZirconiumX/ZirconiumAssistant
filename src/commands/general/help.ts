@@ -1,10 +1,11 @@
 import type { Command, CommandCategory } from '../types.js'
 
-const CATEGORY_ORDER: CommandCategory[] = ['general', 'utility', 'ai', 'owner']
+const CATEGORY_ORDER: CommandCategory[] = ['general', 'utility', 'group', 'ai', 'owner']
 
 const CATEGORY_LABELS: Record<CommandCategory, string> = {
   general: 'General',
   utility: 'Utility',
+  group: 'Group',
   ai: 'AI',
   owner: 'Owner',
 }

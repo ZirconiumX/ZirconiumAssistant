@@ -63,3 +63,45 @@ export interface ScheduledMessageRecord {
   dueAt: number
   sentAt: number | null
 }
+
+export interface TodoRecord {
+  id: number
+  chatJid: string
+  senderJid: string
+  content: string
+  done: boolean
+  createdAt: number
+  doneAt: number | null
+}
+
+export interface NoteRecord {
+  id: number
+  chatJid: string
+  senderJid: string
+  title: string
+  content: string
+  createdAt: number
+}
+
+export interface BookmarkRecord {
+  id: number
+  chatJid: string
+  senderJid: string
+  content: string
+  createdAt: number
+}
+
+export interface WarningRecord {
+  id: number
+  chatJid: string
+  userJid: string
+  reason: string | null
+  createdAt: number
+}
+
+export interface XpRecord {
+  chatJid: string
+  userJid: string
+  xp: number
+  updatedAt: number
+}

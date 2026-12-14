@@ -5,6 +5,7 @@ import { openDatabase } from '../../src/db/index.js'
 import { createRepositories } from '../../src/db/repositories/index.js'
 import { createRegistry } from '../../src/commands/registry.js'
 import { PendingActionStore } from '../../src/ai/pending-actions.js'
+import { createFakeWhatsAppActions, type FakeWhatsAppActions, type FakeWhatsAppOptions } from './whatsapp.js'
 import type { Command, CommandContext } from '../../src/commands/types.js'
 import type { AiProvider } from '../../src/ai/provider.js'
 import type { ChatRecord } from '../../src/db/records.js'
@@ -45,6 +46,7 @@ export interface ContextHarness {
   clock: ControllableClock
   replies: string[]
   sentTo: Array<{ jid: string; text: string }>
+  whatsapp: FakeWhatsAppActions
   db: DatabaseHandle
 }
 
@@ -59,6 +61,8 @@ export function createContextHarness(options: {
   commands?: Command[]
   reload?: () => Promise<void>
   runAgent?: (prompt: string) => Promise<string>
+  whatsapp?: FakeWhatsAppActions
+  groupInfo?: FakeWhatsAppOptions
 }): ContextHarness {
   const clock = createFixedClock(options.clockStart ?? 1000)
   const logger = silentLogger()
@@ -68,6 +72,7 @@ export function createContextHarness(options: {
   const registry = createRegistry(options.commands ?? [options.command])
   const replies: string[] = []
   const sentTo: Array<{ jid: string; text: string }> = []
+  const whatsapp = createFakeWhatsAppActions(options.groupInfo ?? {})
   const message = makeMessage(options.message)
   const chat = repos.chats.getOrCreate(message.chatJid, 'dm', clock.now())
 
@@ -88,6 +93,7 @@ export function createContextHarness(options: {
       sentTo.push({ jid, text })
     },
     pendingActions: new PendingActionStore(),
+    whatsapp: options.whatsapp ?? whatsapp,
     db: repos,
     logger,
     now: () => clock.now(),
@@ -97,5 +103,5 @@ export function createContextHarness(options: {
   if (options.reload) ctx.reload = options.reload
   if (options.runAgent) ctx.runAgent = options.runAgent
 
-  return { ctx, chat, clock, replies, sentTo, db }
+  return { ctx, chat, clock, replies, sentTo, whatsapp, db }
 }

@@ -66,6 +66,11 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
   const pendingActions = new PendingActionStore()
   const agentTools = createAgentTools({ repos, config, clock, logger, registry })
 
+  const requestRestart = (): void => {
+    logger.info('restart requested')
+    setTimeout(() => process.exit(0), 500)
+  }
+
   const bot: BotInfo = {
     name: 'ZirconiumAssistant',
     version: VERSION,
@@ -132,6 +137,8 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
         },
         reload: () => gateway.reconnect(),
         pendingActions,
+        whatsapp: gateway,
+        restart: requestRestart,
         isOwnerJid: (jid) => config.ownerJids.has(stripDeviceSuffix(jid)),
         ...(provider ? { ai: provider } : {}),
       },
@@ -200,7 +207,10 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     sendTo: (jid, text) => gateway.sendText(jid, text),
     reload: () => gateway.reconnect(),
     pendingActions,
+    whatsapp: gateway,
+    restart: requestRestart,
     runAgent: runAgentForMessage,
+    isCommandEnabled: (name) => repos.commandState.isEnabled(name),
     isOwnerJid: (jid) => config.ownerJids.has(stripDeviceSuffix(jid)),
     middleware,
     ai: provider,
@@ -232,6 +242,13 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
 
   gateway.onMessage((message) => {
     if (dedupe.isDuplicate(message.id)) return
+    if (!message.fromMe && message.text) {
+      try {
+        repos.xp.add(message.chatJid, message.senderJid, 1, clock.now())
+      } catch (error) {
+        logger.warn({ err: error, chatJid: message.chatJid }, 'failed to record xp')
+      }
+    }
     void router.handle(message).catch((error: unknown) => {
       logger.error({ err: error, chatJid: message.chatJid }, 'failed to handle message')
     })

@@ -3,6 +3,7 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  type AnyMessageContent,
   type ConnectionState,
   type MessageUpsertType,
   type WAMessage,
@@ -10,16 +11,50 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys'
 import qrcode from 'qrcode-terminal'
 import type { Clock } from '../core/clock.js'
-import { BoundedSet } from '../core/collections.js'
+import { BoundedMap, BoundedSet } from '../core/collections.js'
 import { stripDeviceSuffix, isGroupJid } from '../core/jid.js'
 import type { Logger } from '../core/logger.js'
 import { silentLogger } from '../core/logger.js'
 import { chunkText } from '../core/text.js'
 import { loadAuthState } from './auth.js'
 import { normalizeMessage } from './normalizer.js'
-import type { GroupInfo, InternalMessage, WhatsAppGateway } from './types.js'
+import type {
+  GroupInfo,
+  GroupParticipantAction,
+  GroupSetting,
+  InternalMessage,
+  MediaPayload,
+  WhatsAppGateway,
+} from './types.js'
 
 const MAX_RECONNECT_DELAY_MS = 30_000
+const RECENT_MESSAGE_CACHE = 200
+
+type MessageContent = NonNullable<WAMessage['message']>
+
+function mediaKindOf(content: MessageContent): MediaPayload['kind'] | null {
+  if (content.imageMessage) return 'image'
+  if (content.videoMessage) return 'video'
+  if (content.audioMessage) return 'audio'
+  if (content.stickerMessage) return 'sticker'
+  if (content.documentMessage) return 'document'
+  return null
+}
+
+function mediaMimetype(content: MessageContent, kind: MediaPayload['kind']): string | undefined {
+  switch (kind) {
+    case 'image':
+      return content.imageMessage?.mimetype ?? undefined
+    case 'video':
+      return content.videoMessage?.mimetype ?? undefined
+    case 'audio':
+      return content.audioMessage?.mimetype ?? undefined
+    case 'sticker':
+      return content.stickerMessage?.mimetype ?? undefined
+    case 'document':
+      return content.documentMessage?.mimetype ?? undefined
+  }
+}
 
 export interface BaileysGatewayOptions {
   authDir: string
@@ -47,6 +82,7 @@ export class BaileysGateway implements WhatsAppGateway {
   private socket: WASocket | null = null
   private readonly handlers = new Set<(message: InternalMessage) => void>()
   private readonly sentIds = new BoundedSet<string>(1000)
+  private readonly recentMessages = new BoundedMap<string, WAMessage>(RECENT_MESSAGE_CACHE)
   private stopped = false
   private reconnectAttempt = 0
   private reconnectTimer: NodeJS.Timeout | null = null
@@ -127,12 +163,108 @@ export class BaileysGateway implements WhatsAppGateway {
       return {
         subject: metadata.subject,
         description: metadata.desc ?? null,
-        participants: metadata.participants.length,
+        participants: metadata.participants.map((participant) => ({
+          id: stripDeviceSuffix(participant.id),
+          admin: participant.admin ?? null,
+        })),
+        announce: metadata.announce ?? false,
       }
     } catch (error) {
       this.options.logger.warn({ err: error, jid }, 'failed to fetch group metadata')
       return undefined
     }
+  }
+
+  async updateGroupParticipants(
+    jid: string,
+    participants: string[],
+    action: GroupParticipantAction,
+  ): Promise<void> {
+    await this.requireSocket().groupParticipantsUpdate(jid, participants, action)
+  }
+
+  async updateGroupSetting(jid: string, setting: GroupSetting): Promise<void> {
+    await this.requireSocket().groupSettingUpdate(jid, setting)
+  }
+
+  async updateGroupSubject(jid: string, subject: string): Promise<void> {
+    await this.requireSocket().groupUpdateSubject(jid, subject)
+  }
+
+  async updateGroupDescription(jid: string, description: string): Promise<void> {
+    await this.requireSocket().groupUpdateDescription(jid, description)
+  }
+
+  async getGroupInviteCode(jid: string): Promise<string | undefined> {
+    return this.requireSocket().groupInviteCode(jid)
+  }
+
+  async revokeGroupInviteCode(jid: string): Promise<string | undefined> {
+    return this.requireSocket().groupRevokeInvite(jid)
+  }
+
+  async joinGroup(code: string): Promise<string | undefined> {
+    return this.requireSocket().groupAcceptInvite(code)
+  }
+
+  async leaveGroup(jid: string): Promise<void> {
+    await this.requireSocket().groupLeave(jid)
+  }
+
+  async updateBlockStatus(jid: string, action: 'block' | 'unblock'): Promise<void> {
+    await this.requireSocket().updateBlockStatus(jid, action)
+  }
+
+  async downloadMedia(messageId: string): Promise<MediaPayload | undefined> {
+    const raw = this.recentMessages.get(messageId)
+    const content = raw?.message
+    if (!raw || !content) return undefined
+
+    const kind = mediaKindOf(content)
+    if (!kind) return undefined
+
+    const socket = this.requireSocket()
+    const buffer = await socket.downloadMediaMessage(raw, 'buffer', {}, {
+      logger: silentLogger(),
+      reuploadRequest: socket.updateMediaMessage,
+    })
+    return { kind, buffer, mimetype: mediaMimetype(content, kind) }
+  }
+
+  async sendMedia(jid: string, media: MediaPayload): Promise<void> {
+    const content: AnyMessageContent =
+      media.kind === 'image'
+        ? { image: media.buffer, caption: media.caption, mimetype: media.mimetype }
+        : media.kind === 'video'
+          ? { video: media.buffer, caption: media.caption, mimetype: media.mimetype }
+          : media.kind === 'audio'
+            ? { audio: media.buffer, mimetype: media.mimetype, ptt: media.ptt ?? false }
+            : media.kind === 'sticker'
+              ? { sticker: media.buffer }
+              : {
+                  document: media.buffer,
+                  mimetype: media.mimetype ?? 'application/octet-stream',
+                  fileName: media.fileName ?? 'file',
+                  caption: media.caption,
+                }
+    const sent = await this.requireSocket().sendMessage(jid, content)
+    if (sent?.key.id) this.sentIds.add(sent.key.id)
+  }
+
+  async sendPoll(jid: string, name: string, pollOptions: string[], multiSelect = false): Promise<void> {
+    const sent = await this.requireSocket().sendMessage(jid, {
+      poll: {
+        name,
+        values: pollOptions,
+        selectableCount: multiSelect ? pollOptions.length : 1,
+      },
+    })
+    if (sent?.key.id) this.sentIds.add(sent.key.id)
+  }
+
+  async sendTextWithMentions(jid: string, text: string, mentions: string[]): Promise<void> {
+    const sent = await this.requireSocket().sendMessage(jid, { text, mentions })
+    if (sent?.key.id) this.sentIds.add(sent.key.id)
   }
 
   private requireSocket(): WASocket {
@@ -172,6 +304,8 @@ export class BaileysGateway implements WhatsAppGateway {
     for (const raw of messages) {
       // Ignore our own outgoing messages to avoid reply loops.
       if (raw.key.fromMe && raw.key.id && this.sentIds.has(raw.key.id)) continue
+      // Keep recent raw messages so media commands can download their content.
+      if (raw.key.id && raw.message) this.recentMessages.set(raw.key.id, raw)
       const message = normalizeMessage(raw, this.options.clock)
       if (!message) continue
       for (const handler of this.handlers) handler(message)

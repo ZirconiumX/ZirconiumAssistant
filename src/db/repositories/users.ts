@@ -36,4 +36,10 @@ export class UserRepository {
     const row = this.db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number }
     return row.count
   }
+
+  listAll(limit = 50): UserRecord[] {
+    return (
+      this.db.prepare('SELECT * FROM users ORDER BY updated_at DESC LIMIT ?').all(limit) as UserRow[]
+    ).map(mapRow)
+  }
 }
