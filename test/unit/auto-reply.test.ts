@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAutoReplyEligible } from '../../src/ai/auto-reply.js'
+import { isAutoReplyEligible, stripMentionTokens } from '../../src/ai/auto-reply.js'
 import { makeMessage } from '../fixtures/context.js'
 
 const BOT_JID = '628000@s.whatsapp.net'
@@ -34,5 +34,25 @@ describe('isAutoReplyEligible', () => {
     expect(
       isAutoReplyEligible(makeMessage({ text: 'hi', isGroup: true, mentions: [BOT_JID] }), []),
     ).toBe(false)
+  })
+})
+
+describe('stripMentionTokens', () => {
+  it('removes mention tokens reported by the adapter', () => {
+    expect(stripMentionTokens('@209337477787865 apa kabar', ['209337477787865@lid'])).toBe('apa kabar')
+  })
+
+  it('removes tokens wrapped in invisible isolates', () => {
+    expect(stripMentionTokens('@\u2068209337477787865\u2069 apa kabar', ['209337477787865@lid'])).toBe(
+      'apa kabar',
+    )
+  })
+
+  it('keeps ordinary @ text', () => {
+    expect(stripMentionTokens('email me @ example.com', [BOT_JID])).toBe('email me @ example.com')
+  })
+
+  it('returns an empty string when only mentions remain', () => {
+    expect(stripMentionTokens('@209337477787865', ['209337477787865@lid'])).toBe('')
   })
 })

@@ -1,5 +1,5 @@
 import { generateReply, type AssistantDeps } from './ai/assistant.js'
-import { isAutoReplyEligible } from './ai/auto-reply.js'
+import { isAutoReplyEligible, stripMentionTokens } from './ai/auto-reply.js'
 import { OpenAiCompatibleProvider } from './ai/openai-compatible.js'
 import { DEFAULT_PERSONA_PROMPT } from './ai/personas.js'
 import { compose, type Middleware } from './commands/middleware/index.js'
@@ -112,9 +112,10 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     middleware,
     ai: provider,
     onPlainMessage: async (message) => {
-      const text = message.text
-      if (!text) return
       if (!isAutoReplyEligible(message, gateway.getBotJids())) return
+
+      const text = stripMentionTokens(message.text ?? '', message.mentions)
+      if (!text) return
 
       const chat = repos.chats.find(message.chatJid)
       if (!chat) return
