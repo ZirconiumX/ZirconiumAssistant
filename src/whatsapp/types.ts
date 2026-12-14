@@ -11,6 +11,8 @@ export interface InternalMessage {
   quotedId?: string
   /** Sender of the quoted message, when the message is a reply. */
   quotedSenderJid?: string
+  /** Alternative identity of the sender (LID vs phone-number JID), when WhatsApp provides both. */
+  senderAltJid?: string
   /** Epoch milliseconds, as reported by WhatsApp. */
   timestamp: number
   /** Epoch milliseconds, when this process received the message. */
@@ -22,6 +24,8 @@ export type GroupSetting = 'announcement' | 'not_announcement' | 'locked' | 'unl
 
 export interface GroupParticipant {
   id: string
+  /** Alternative identity (LID or phone-number JID), when WhatsApp provides it. */
+  altId?: string
   admin: 'admin' | 'superadmin' | null
 }
 

@@ -4,6 +4,7 @@ import {
   findParticipant,
   loadGroupInfo,
   requireBotAdmin,
+  requireSenderAdmin,
   resolveTarget,
 } from './utils.js'
 
@@ -17,6 +18,7 @@ export const demoteCommand: Command = {
   async run(ctx) {
     const info = await loadGroupInfo(ctx)
     if (!info) return
+    if (!(await requireSenderAdmin(ctx, info))) return
     if (!(await requireBotAdmin(ctx, info))) return
 
     const target = resolveTarget(ctx)
@@ -26,6 +28,10 @@ export const demoteCommand: Command = {
     }
     if (!findParticipant(info, target)) {
       await ctx.reply(`@${displayJid(target)} is not in this group.`)
+      return
+    }
+    if (!findParticipant(info, target)?.admin) {
+      await ctx.reply(`@${displayJid(target)} is not a group admin.`)
       return
     }
 

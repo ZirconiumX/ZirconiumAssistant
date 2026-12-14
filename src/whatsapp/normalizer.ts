@@ -52,9 +52,12 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
   if (text === null && !media) return null
 
   const isGroup = isGroupJid(remoteJid)
-  const senderJid = stripDeviceSuffix(
-    isGroup ? (key.participantAlt ?? key.participant ?? remoteJid) : (key.remoteJidAlt ?? remoteJid),
-  )
+  const primary = isGroup
+    ? (key.participantAlt ?? key.participant ?? remoteJid)
+    : (key.remoteJidAlt ?? remoteJid)
+  const secondary = isGroup ? (key.participant ?? remoteJid) : remoteJid
+  const senderJid = stripDeviceSuffix(primary)
+  const senderAlt = stripDeviceSuffix(secondary)
 
   const contextInfo =
     content.extendedTextMessage?.contextInfo ??
@@ -80,6 +83,7 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
     mentions,
     quotedId,
     quotedSenderJid,
+    ...(senderAlt !== senderJid ? { senderAltJid: senderAlt } : {}),
     timestamp: toMillis(raw.messageTimestamp) ?? clock.now(),
     receivedAt: clock.now(),
   }

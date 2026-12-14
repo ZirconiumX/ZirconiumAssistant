@@ -1,5 +1,5 @@
 import type { Command } from '../types.js'
-import { loadGroupInfo, requireBotAdmin } from './utils.js'
+import { loadGroupInfo, requireBotAdmin, requireSenderAdmin } from './utils.js'
 
 export const unmuteCommand: Command = {
   name: 'unmute',
@@ -10,6 +10,7 @@ export const unmuteCommand: Command = {
   async run(ctx) {
     const info = await loadGroupInfo(ctx)
     if (!info) return
+    if (!(await requireSenderAdmin(ctx, info))) return
     if (!(await requireBotAdmin(ctx, info))) return
 
     await ctx.whatsapp.updateGroupSetting(ctx.chat.jid, 'not_announcement')

@@ -47,7 +47,10 @@ export async function buildCommandContext(
   )
   deps.repos.users.upsert(message.senderJid, null, now)
 
-  const isOwner = message.fromMe || deps.isOwnerJid(message.senderJid)
+  const isOwner =
+    message.fromMe ||
+    deps.isOwnerJid(message.senderJid) ||
+    (message.senderAltJid !== undefined && deps.isOwnerJid(message.senderAltJid))
 
   const ctx: CommandContext = {
     message,

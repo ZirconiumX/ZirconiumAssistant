@@ -7,6 +7,7 @@ import { broadcastCommand } from '../../src/commands/owner/broadcast.js'
 import { createRegistry } from '../../src/commands/registry.js'
 import { loadConfig } from '../../src/config.js'
 import { createFixedClock } from '../../src/core/clock.js'
+import { AppError } from '../../src/core/errors.js'
 import { silentLogger } from '../../src/core/logger.js'
 import { openDatabase } from '../../src/db/index.js'
 import { createRepositories } from '../../src/db/repositories/index.js'
@@ -140,6 +141,18 @@ describe('run_command tool', () => {
     const { tools, ctx, db } = setup()
     const outcome = await tool(tools, 'run_command').run({ command: 'ask', args: ['hi'] }, ctx)
     expect(outcome.status).toBe('error')
+    db.close()
+  })
+
+  it('returns a tool error instead of failing the whole agent when a command throws', async () => {
+    const { tools, ctx, db } = setup()
+    ctx.invokeCommand = async () => {
+      throw new AppError('COMMAND_FAILED', 'boom', { userMessage: 'WhatsApp refused the action.' })
+    }
+
+    const outcome = await tool(tools, 'run_command').run({ command: 'ping' }, ctx)
+
+    expect(outcome).toEqual({ status: 'error', result: 'WhatsApp refused the action.' })
     db.close()
   })
 })

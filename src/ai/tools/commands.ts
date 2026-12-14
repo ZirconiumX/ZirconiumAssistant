@@ -1,4 +1,5 @@
 import { fail, ok, type AgentTool, type AgentToolDeps } from './types.js'
+import { AppError } from '../../core/errors.js'
 
 /** Commands the agent may never invoke itself. */
 const BLOCKED_COMMANDS = new Set(['ask', 'confirm', 'cancel'])
@@ -40,7 +41,16 @@ export function runCommandTool(deps: AgentToolDeps): AgentTool {
         }
       }
 
-      return ok(await ctx.invokeCommand(command.name, commandArgs))
+      try {
+        return ok(await ctx.invokeCommand(command.name, commandArgs))
+      } catch (error) {
+        deps.logger.warn({ err: error, command: command.name }, 'agent command invocation failed')
+        const message =
+          error instanceof AppError && error.userMessage
+            ? error.userMessage
+            : `The /${command.name} command failed.`
+        return fail(message)
+      }
     },
   }
 }

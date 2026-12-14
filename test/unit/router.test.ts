@@ -137,6 +137,23 @@ describe('MessageRouter', () => {
     expect(ran).toBe(true)
   })
 
+  it('recognizes the owner through their alternative identity', async () => {
+    let ran = false
+    const command = makeCommand({
+      name: 'owner-cmd',
+      permission: 'owner',
+      run: async () => {
+        ran = true
+      },
+    })
+    const { router } = setup({ commands: [command] })
+
+    await router.handle(
+      makeMessage({ text: '/owner-cmd', senderJid: '111@lid', senderAltJid: OWNER_JID }),
+    )
+    expect(ran).toBe(true)
+  })
+
   it('reports CommandError messages to the user', async () => {
     const command = makeCommand({
       name: 'fails',

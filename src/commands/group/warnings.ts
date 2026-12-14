@@ -1,5 +1,5 @@
 import type { Command } from '../types.js'
-import { displayJid, resolveTarget } from './utils.js'
+import { displayJid, loadGroupInfo, requireSenderAdmin, resolveTarget } from './utils.js'
 
 export const warningsCommand: Command = {
   name: 'warnings',
@@ -10,6 +10,16 @@ export const warningsCommand: Command = {
   usage: '/warnings [@user|number]',
   async run(ctx) {
     const target = resolveTarget(ctx) || ctx.message.senderJid
+
+    // Members may inspect their own warnings; viewing someone else's requires
+    // group admin rights.
+    const isSelf = target === ctx.message.senderJid || target === ctx.message.senderAltJid
+    if (!isSelf) {
+      const info = await loadGroupInfo(ctx)
+      if (!info) return
+      if (!(await requireSenderAdmin(ctx, info))) return
+    }
+
     const records = ctx.db.warnings.list(ctx.chat.jid, target)
 
     if (records.length === 0) {

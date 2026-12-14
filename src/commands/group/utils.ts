@@ -42,24 +42,38 @@ export async function requireBotAdmin(ctx: CommandContext, info: GroupInfo): Pro
 }
 
 /** True when the sender is an admin in the group, or the bot owner. */
-export function isSenderAdmin(info: GroupInfo, senderJid: string, isOwner: boolean): boolean {
+export function isSenderAdmin(
+  info: GroupInfo,
+  senderJid: string,
+  isOwner: boolean,
+  senderAltJid?: string,
+): boolean {
   if (isOwner) return true
-  const participant = info.participants.find((member) => member.id === senderJid)
-  return participant?.admin === 'admin' || participant?.admin === 'superadmin'
+  const senderIds = senderAltJid && senderAltJid !== senderJid ? [senderJid, senderAltJid] : [senderJid]
+  return info.participants.some((participant) => {
+    const ids = participantIds(participant)
+    const isSender = ids.some((id) => senderIds.includes(id))
+    return isSender && (participant.admin === 'admin' || participant.admin === 'superadmin')
+  })
 }
 
 /** Ensures the sender is a group admin or the bot owner. */
 export async function requireSenderAdmin(ctx: CommandContext, info: GroupInfo): Promise<boolean> {
-  if (!isSenderAdmin(info, ctx.message.senderJid, ctx.isOwner)) {
+  if (!isSenderAdmin(info, ctx.message.senderJid, ctx.isOwner, ctx.message.senderAltJid)) {
     await ctx.reply('Only group admins can do that.')
     return false
   }
   return true
 }
 
-/** Finds a participant by JID. */
+/** Every known identity of a participant (primary JID plus the alternative, if any). */
+function participantIds(participant: GroupParticipant): string[] {
+  return participant.altId ? [participant.id, participant.altId] : [participant.id]
+}
+
+/** Finds a participant by JID, matching either identity (LID or phone number). */
 export function findParticipant(info: GroupInfo, jid: string): GroupParticipant | undefined {
-  return info.participants.find((participant) => participant.id === jid)
+  return info.participants.find((participant) => participantIds(participant).includes(jid))
 }
 
 /** Short display form of a JID: `628123@s.whatsapp.net` becomes `628123`. */

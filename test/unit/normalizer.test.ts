@@ -61,6 +61,23 @@ describe('normalizeMessage', () => {
     expect(result?.senderJid).toBe('628333@s.whatsapp.net')
   })
 
+  it('keeps the alternative identity of the sender', () => {
+    const result = normalizeMessage(
+      raw({
+        key: {
+          remoteJid: '123@g.us',
+          fromMe: false,
+          id: 'MSG3B',
+          participant: '111@lid',
+          participantAlt: '628333@s.whatsapp.net',
+        },
+      }),
+      clock,
+    )
+    expect(result?.senderJid).toBe('628333@s.whatsapp.net')
+    expect(result?.senderAltJid).toBe('111@lid')
+  })
+
   it('extracts captions from media messages', () => {
     const result = normalizeMessage(raw({ message: { imageMessage: { caption: 'look' } } }), clock)
     expect(result?.text).toBe('look')

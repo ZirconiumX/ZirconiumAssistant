@@ -8,6 +8,7 @@ import { compose, type Middleware } from './commands/middleware/index.js'
 import { createCooldownMiddleware } from './commands/middleware/cooldown.js'
 import { permissionMiddleware } from './commands/middleware/permission.js'
 import { createRateLimitMiddleware } from './commands/middleware/rate-limit.js'
+import { scopeMiddleware } from './commands/middleware/scope.js'
 import { createTimeoutMiddleware } from './commands/middleware/timeout.js'
 import { commands } from './commands/index.js'
 import { createRegistry } from './commands/registry.js'
@@ -105,9 +106,23 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     onFatal: options.onFatal,
   })
 
+  const terminal: Middleware = async (ctx: CommandContext) => {
+    await ctx.command.run(ctx)
+  }
+
+  const middleware = compose([
+    scopeMiddleware,
+    permissionMiddleware,
+    createCooldownMiddleware(clock),
+    createRateLimitMiddleware(clock, config.rateLimitPerMinute),
+    createTimeoutMiddleware(config.commandTimeoutMs),
+    terminal,
+  ])
+
   /**
    * Runs a bot command on behalf of a message sender and captures its replies.
-   * Used by the agent's run_command tool and by confirmed pending actions.
+   * Used by the agent's run_command tool and by confirmed pending actions; it
+   * goes through the same middleware chain as ordinary commands.
    */
   const invokeCommand = async (
     message: InternalMessage,
@@ -144,7 +159,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       },
     )
 
-    await command.run(ctx)
+    await middleware(ctx)
     return output.join('\n') || 'Command executed.'
   }
 
@@ -176,24 +191,15 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       chat,
       message,
       senderJid: message.senderJid,
-      isOwner: message.fromMe || config.ownerJids.has(stripDeviceSuffix(message.senderJid)),
+      isOwner:
+        message.fromMe ||
+        config.ownerJids.has(stripDeviceSuffix(message.senderJid)) ||
+        (message.senderAltJid !== undefined && config.ownerJids.has(stripDeviceSuffix(message.senderAltJid))),
       prompt,
       invokeCommand: (name, args) => invokeCommand(message, name, args),
       getGroupInfo: (jid) => gateway.getGroupInfo(jid),
     })
   }
-
-  const terminal: Middleware = async (ctx: CommandContext) => {
-    await ctx.command.run(ctx)
-  }
-
-  const middleware = compose([
-    permissionMiddleware,
-    createCooldownMiddleware(clock),
-    createRateLimitMiddleware(clock, config.rateLimitPerMinute),
-    createTimeoutMiddleware(config.commandTimeoutMs),
-    terminal,
-  ])
 
   const router = new MessageRouter({
     config,

@@ -12,6 +12,7 @@ import makeWASocket, {
 import qrcode from 'qrcode-terminal'
 import type { Clock } from '../core/clock.js'
 import { BoundedMap, BoundedSet } from '../core/collections.js'
+import { CommandError } from '../core/errors.js'
 import { stripDeviceSuffix, isGroupJid } from '../core/jid.js'
 import type { Logger } from '../core/logger.js'
 import { silentLogger } from '../core/logger.js'
@@ -163,10 +164,14 @@ export class BaileysGateway implements WhatsAppGateway {
       return {
         subject: metadata.subject,
         description: metadata.desc ?? null,
-        participants: metadata.participants.map((participant) => ({
-          id: stripDeviceSuffix(participant.id),
-          admin: participant.admin ?? null,
-        })),
+        participants: metadata.participants.map((participant) => {
+          const id = stripDeviceSuffix(participant.id)
+          const alt = [participant.phoneNumber, participant.lid]
+            .filter((candidate): candidate is string => Boolean(candidate))
+            .map((candidate) => stripDeviceSuffix(candidate))
+            .find((candidate) => candidate !== id)
+          return { id, admin: participant.admin ?? null, ...(alt ? { altId: alt } : {}) }
+        }),
         announce: metadata.announce ?? false,
       }
     } catch (error) {
@@ -180,19 +185,43 @@ export class BaileysGateway implements WhatsAppGateway {
     participants: string[],
     action: GroupParticipantAction,
   ): Promise<void> {
-    await this.requireSocket().groupParticipantsUpdate(jid, participants, action)
+    await this.groupAction('group member update', () =>
+      this.requireSocket().groupParticipantsUpdate(jid, participants, action),
+    )
   }
 
   async updateGroupSetting(jid: string, setting: GroupSetting): Promise<void> {
-    await this.requireSocket().groupSettingUpdate(jid, setting)
+    await this.groupAction('group setting update', () =>
+      this.requireSocket().groupSettingUpdate(jid, setting),
+    )
   }
 
   async updateGroupSubject(jid: string, subject: string): Promise<void> {
-    await this.requireSocket().groupUpdateSubject(jid, subject)
+    await this.groupAction('group name update', () =>
+      this.requireSocket().groupUpdateSubject(jid, subject),
+    )
   }
 
   async updateGroupDescription(jid: string, description: string): Promise<void> {
-    await this.requireSocket().groupUpdateDescription(jid, description)
+    await this.groupAction('group description update', () =>
+      this.requireSocket().groupUpdateDescription(jid, description),
+    )
+  }
+
+  /** Runs a group mutation, mapping WhatsApp's cryptic errors to a readable one. */
+  private async groupAction<T>(action: string, operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation()
+    } catch (error) {
+      const statusCode = (error as { output?: { statusCode?: number } }).output?.statusCode
+      const reason = error instanceof Error ? error.message : String(error)
+      this.options.logger.warn({ err: error, action }, 'WhatsApp group action failed')
+      throw new CommandError(
+        `WhatsApp refused the ${action}${statusCode ? ` (${statusCode})` : ''}: ${reason}. ` +
+          "Make sure I'm a group admin and the member's current role allows this.",
+        { cause: error },
+      )
+    }
   }
 
   async getGroupInviteCode(jid: string): Promise<string | undefined> {

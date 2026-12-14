@@ -1,3 +1,4 @@
+import { AppError } from '../../core/errors.js'
 import type { Command } from '../types.js'
 
 export const confirmCommand: Command = {
@@ -16,7 +17,9 @@ export const confirmCommand: Command = {
       await ctx.reply(`✅ ${action.description}\n${result}`.trim())
     } catch (error) {
       ctx.logger.error({ err: error }, 'pending action failed')
-      await ctx.reply('The pending action failed.')
+      const message =
+        error instanceof AppError && error.userMessage ? error.userMessage : 'The pending action failed.'
+      await ctx.reply(message)
     }
   },
 }

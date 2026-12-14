@@ -1,5 +1,5 @@
 import type { Command } from '../types.js'
-import { loadGroupInfo, requireBotAdmin } from './utils.js'
+import { loadGroupInfo, requireBotAdmin, requireSenderAdmin } from './utils.js'
 
 export const groupdescCommand: Command = {
   name: 'groupdesc',
@@ -11,6 +11,7 @@ export const groupdescCommand: Command = {
   async run(ctx) {
     const info = await loadGroupInfo(ctx)
     if (!info) return
+    if (!(await requireSenderAdmin(ctx, info))) return
     if (!(await requireBotAdmin(ctx, info))) return
 
     const description = ctx.args.join(' ').trim()

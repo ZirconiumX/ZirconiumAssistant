@@ -314,7 +314,12 @@ describe('/mute and /unmute', () => {
   })
 
   it('requires the bot to be an admin', async () => {
-    const info = makeGroupInfo({ participants: [{ id: BOT, admin: null }] })
+    const info = makeGroupInfo({
+      participants: [
+        { id: BOT, admin: null },
+        { id: ADMIN, admin: 'superadmin' },
+      ],
+    })
     const { ctx, whatsapp, replies } = harness({ command: muteCommand, info })
     await muteCommand.run(ctx)
 
