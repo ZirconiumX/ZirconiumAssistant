@@ -114,7 +114,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     onPlainMessage: async (message) => {
       const text = message.text
       if (!text) return
-      if (!isAutoReplyEligible(message, gateway.getBotJid())) return
+      if (!isAutoReplyEligible(message, gateway.getBotJids())) return
 
       const chat = repos.chats.find(message.chatJid)
       if (!chat) return

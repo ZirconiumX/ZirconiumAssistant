@@ -22,6 +22,6 @@ export interface WhatsAppGateway {
   onMessage(handler: (message: InternalMessage) => void): void
   connect(): Promise<void>
   disconnect(): Promise<void>
-  /** JID of the bot account, available once connected. */
-  getBotJid(): string | undefined
+  /** JIDs of the bot account (phone-number JID and LID), once connected. */
+  getBotJids(): string[]
 }

@@ -110,9 +110,14 @@ export class BaileysGateway implements WhatsAppGateway {
     await this.requireSocket().sendPresenceUpdate('composing', jid)
   }
 
-  getBotJid(): string | undefined {
-    const id = this.socket?.user?.id
-    return id ? stripDeviceSuffix(id) : undefined
+  getBotJids(): string[] {
+    const user = this.socket?.user
+    if (!user) return []
+    const jids = new Set<string>()
+    for (const candidate of [user.id, user.lid, user.phoneNumber]) {
+      if (candidate) jids.add(stripDeviceSuffix(candidate))
+    }
+    return [...jids]
   }
 
   private requireSocket(): WASocket {
