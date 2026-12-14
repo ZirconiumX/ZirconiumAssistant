@@ -5,7 +5,7 @@ import type { Logger } from '../core/logger.js'
 import { startOfDay } from '../core/time.js'
 import type { ChatRecord } from '../db/records.js'
 import type { Repositories } from '../db/repositories/index.js'
-import type { InternalMessage } from '../whatsapp/types.js'
+import type { InternalMessage, GroupInfo } from '../whatsapp/types.js'
 import { selectWindow } from './memory.js'
 import type { PendingActionStore } from './pending-actions.js'
 import { DEFAULT_PERSONA_PROMPT } from './personas.js'
@@ -30,6 +30,7 @@ export interface AgentRequest {
   isOwner: boolean
   prompt: string
   invokeCommand: (name: string, args: string[]) => Promise<string>
+  getGroupInfo?: (jid: string) => Promise<GroupInfo | undefined>
 }
 
 const MAX_HISTORY_MESSAGES = 100
@@ -134,6 +135,13 @@ export async function runAgent(deps: AgentDeps, request: AgentRequest): Promise<
 
   const messages: ChatMessage[] = [{ role: 'system', content: `${persona}\n\n${AGENT_INSTRUCTIONS}` }]
   if (summary) messages.push({ role: 'system', content: `Summary of earlier conversation:\n${summary}` })
+  const facts = repos.facts.list(request.chat.jid, 10)
+  if (facts.length > 0) {
+    messages.push({
+      role: 'system',
+      content: `Known facts about this chat:\n${facts.map((fact) => `- ${fact.content}`).join('\n')}`,
+    })
+  }
   for (const entry of window) messages.push({ role: entry.role, content: entry.content })
   messages.push({ role: 'user', content: request.prompt })
 
@@ -151,6 +159,7 @@ export async function runAgent(deps: AgentDeps, request: AgentRequest): Promise<
     message: request.message,
     invokeCommand: request.invokeCommand,
   }
+  if (request.getGroupInfo) toolContext.getGroupInfo = request.getGroupInfo
 
   let finalText: string | undefined
 

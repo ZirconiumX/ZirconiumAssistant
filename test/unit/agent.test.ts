@@ -74,6 +74,17 @@ describe('runAgent', () => {
     db.close()
   })
 
+  it('injects remembered facts into the prompt', async () => {
+    const { db, repos, chat, deps, provider, request } = setup()
+    repos.facts.add(chat.jid, 'User prefers short answers', deps.now())
+
+    await runAgent(deps, request)
+
+    const systemMessages = provider.calls[0]?.messages.filter((message) => message.role === 'system') ?? []
+    expect(systemMessages.some((message) => message.content.includes('short answers'))).toBe(true)
+    db.close()
+  })
+
   it('enforces the daily token budget', async () => {
     const { db, repos, chat, deps, provider, request } = setup({ DAILY_TOKEN_LIMIT: '50' })
     repos.usage.record(chat.jid, SENDER_JID, 'model', 30, 30, deps.now())

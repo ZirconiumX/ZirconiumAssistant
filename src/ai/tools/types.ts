@@ -1,5 +1,18 @@
+import type { CommandRegistry } from '../../commands/registry.js'
+import type { Config } from '../../config.js'
+import type { Clock } from '../../core/clock.js'
+import type { Logger } from '../../core/logger.js'
 import type { ChatRecord } from '../../db/records.js'
-import type { InternalMessage } from '../../whatsapp/types.js'
+import type { Repositories } from '../../db/repositories/index.js'
+import type { InternalMessage, GroupInfo } from '../../whatsapp/types.js'
+
+export interface AgentToolDeps {
+  repos: Repositories
+  config: Config
+  clock: Clock
+  logger: Logger
+  registry: CommandRegistry
+}
 
 export interface AgentToolContext {
   chat: ChatRecord
@@ -8,6 +21,8 @@ export interface AgentToolContext {
   message: InternalMessage
   /** Runs a bot command on behalf of the sender and returns its captured output. */
   invokeCommand: (name: string, args: string[]) => Promise<string>
+  /** Fetches group metadata, when the runtime supports it. */
+  getGroupInfo?: (jid: string) => Promise<GroupInfo | undefined>
 }
 
 export type ToolOutcome =

@@ -12,7 +12,7 @@ Commands are the core of the product. AI is an opt-in capability (approximately 
 - SQLite persistence with versioned migrations
 - Structured logging with pino
 - Owner-only administration commands
-- Agentic AI (OpenAI-compatible tool calling) with calculator, time, reminder, memory-search, bot-command and web-search tools
+- Agentic AI (OpenAI-compatible tool calling) with calculator, time, reminders, durable facts, conversation memory search, chat/group info, bot-command execution and web search/fetch/research tools
 - Confirmation flow for destructive agent actions (`/confirm`, `/cancel`)
 - Optional AI replies with personas, per-chat memory and rolling summaries
 - Opt-in AI auto-reply mode per chat, with a daily token budget

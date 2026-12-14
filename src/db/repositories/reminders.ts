@@ -49,4 +49,33 @@ export class ReminderRepository {
     }
     return row.count
   }
+
+  listPending(chatJid: string, limit = 10): ReminderRecord[] {
+    return (
+      this.db
+        .prepare('SELECT * FROM reminders WHERE chat_jid = ? AND sent_at IS NULL ORDER BY due_at LIMIT ?')
+        .all(chatJid, limit) as ReminderRow[]
+    ).map(mapRow)
+  }
+
+  findPendingById(chatJid: string, id: number): ReminderRecord | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM reminders WHERE chat_jid = ? AND id = ? AND sent_at IS NULL')
+      .get(chatJid, id) as ReminderRow | undefined
+    return row ? mapRow(row) : undefined
+  }
+
+  deletePending(chatJid: string, id: number): boolean {
+    const result = this.db
+      .prepare('DELETE FROM reminders WHERE chat_jid = ? AND id = ? AND sent_at IS NULL')
+      .run(chatJid, id)
+    return result.changes > 0
+  }
+
+  countPendingForChat(chatJid: string): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count FROM reminders WHERE chat_jid = ? AND sent_at IS NULL')
+      .get(chatJid) as { count: number }
+    return row.count
+  }
 }

@@ -287,10 +287,16 @@ Phases 1–3 implement the general commands; the rest follow in phases 4–5.
 - **Tools:**
   - `calculate` — safe arithmetic evaluator.
   - `current_time` — server clock.
-  - `set_reminder` — creates a reminder in the current chat.
+  - `set_reminder`, `list_reminders`, `cancel_reminder` — manage reminders in the current chat (cancellation requires confirmation).
+  - `schedule_message` — sends a message to the current chat after a delay.
+  - `remember_fact`, `recall_facts`, `forget_fact` — durable per-chat facts, injected into the prompt (forgetting requires confirmation).
   - `search_memory` — searches earlier AI messages in the chat.
+  - `chat_info`, `usage_today` — chat settings, pending reminders, token usage and remaining budget.
+  - `group_info` — group subject, description and member count.
+  - `persona_info` — list or show personas (owner only).
   - `run_command` — runs a bot command on behalf of the sender, honoring owner permissions; agent-invoking commands (`/ask`, `/confirm`, `/cancel`) are blocked.
-  - `web_search` — only when `SEARCH_URL` (SearXNG-compatible JSON endpoint) is configured.
+  - `fetch_url` — reads a public http(s) page as text (SSRF guards, size limit).
+  - `web_search`, `research_web` — only when `SEARCH_URL` (SearXNG-compatible JSON endpoint) is configured.
 - **Confirmation:** tools that change state destructively (commands marked `risk: 'confirm'`, e.g. `/broadcast`, `/reload`, `/reset`, `/persona`) are not executed by the agent. A pending action is stored per chat and sender, and the user must reply `/confirm` or `/cancel`. Actions expire after five minutes.
 - **Prompt construction:** system persona + agent instructions + rolling summary + recent message window.
 - **Memory:**
@@ -314,6 +320,8 @@ SQLite in WAL mode with versioned, transactional migrations.
 | `summaries` | chat_jid PK/FK, summary, up_to_message_id, updated_at |
 | `reminders` | id PK, chat_jid, sender_jid, message, due_at, sent_at |
 | `usage_log` | id PK, chat_jid, sender_jid, model, prompt_tokens, completion_tokens, created_at |
+| `facts` | id PK, chat_jid, content, created_at |
+| `scheduled_messages` | id PK, chat_jid, sender_jid, message, due_at, sent_at |
 | `settings` | key PK, value |
 | `migrations` | version PK, name, applied_at |
 

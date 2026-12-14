@@ -26,4 +26,12 @@ export interface WhatsAppGateway {
   disconnect(): Promise<void>
   /** JIDs of the bot account (phone-number JID and LID), once connected. */
   getBotJids(): string[]
+  /** Metadata for a group chat, when connected. */
+  getGroupInfo(jid: string): Promise<GroupInfo | undefined>
+}
+
+export interface GroupInfo {
+  subject: string
+  description: string | null
+  participants: number
 }

@@ -47,3 +47,19 @@ export interface SummaryRecord {
   upToMessageId: string | null
   updatedAt: number
 }
+
+export interface FactRecord {
+  id: number
+  chatJid: string
+  content: string
+  createdAt: number
+}
+
+export interface ScheduledMessageRecord {
+  id: number
+  chatJid: string
+  senderJid: string
+  message: string
+  dueAt: number
+  sentAt: number | null
+}

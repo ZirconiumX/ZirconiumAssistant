@@ -89,4 +89,27 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_usage_sender_created ON usage_log(sender_jid, created_at);
     `,
   },
+  {
+    version: 3,
+    name: 'facts and scheduled messages',
+    sql: `
+      CREATE TABLE facts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_jid TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_facts_chat_created ON facts(chat_jid, created_at);
+
+      CREATE TABLE scheduled_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_jid TEXT NOT NULL,
+        sender_jid TEXT NOT NULL,
+        message TEXT NOT NULL,
+        due_at INTEGER NOT NULL,
+        sent_at INTEGER
+      );
+      CREATE INDEX idx_scheduled_due ON scheduled_messages(due_at);
+    `,
+  },
 ]

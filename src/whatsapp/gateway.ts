@@ -11,13 +11,13 @@ import makeWASocket, {
 import qrcode from 'qrcode-terminal'
 import type { Clock } from '../core/clock.js'
 import { BoundedSet } from '../core/collections.js'
-import { stripDeviceSuffix } from '../core/jid.js'
+import { stripDeviceSuffix, isGroupJid } from '../core/jid.js'
 import type { Logger } from '../core/logger.js'
 import { silentLogger } from '../core/logger.js'
 import { chunkText } from '../core/text.js'
 import { loadAuthState } from './auth.js'
 import { normalizeMessage } from './normalizer.js'
-import type { InternalMessage, WhatsAppGateway } from './types.js'
+import type { GroupInfo, InternalMessage, WhatsAppGateway } from './types.js'
 
 const MAX_RECONNECT_DELAY_MS = 30_000
 
@@ -118,6 +118,21 @@ export class BaileysGateway implements WhatsAppGateway {
       if (candidate) jids.add(stripDeviceSuffix(candidate))
     }
     return [...jids]
+  }
+
+  async getGroupInfo(jid: string): Promise<GroupInfo | undefined> {
+    if (!isGroupJid(jid)) return undefined
+    try {
+      const metadata = await this.requireSocket().groupMetadata(jid)
+      return {
+        subject: metadata.subject,
+        description: metadata.desc ?? null,
+        participants: metadata.participants.length,
+      }
+    } catch (error) {
+      this.options.logger.warn({ err: error, jid }, 'failed to fetch group metadata')
+      return undefined
+    }
   }
 
   private requireSocket(): WASocket {

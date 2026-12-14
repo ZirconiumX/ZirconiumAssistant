@@ -24,6 +24,7 @@ import { MessageDeduplicator } from './pipeline/dedupe.js'
 import { ChatQueue } from './pipeline/queue.js'
 import { MessageRouter } from './pipeline/router.js'
 import { ReminderScheduler } from './services/reminder-scheduler.js'
+import { ScheduledMessageScheduler } from './services/scheduled-message-scheduler.js'
 import { VERSION } from './version.js'
 import { BaileysGateway } from './whatsapp/gateway.js'
 import type { InternalMessage } from './whatsapp/types.js'
@@ -79,13 +80,23 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     send: (jid, text) => gateway.sendText(jid, text),
   })
 
+  const scheduledMessages = new ScheduledMessageScheduler({
+    repos,
+    clock,
+    logger,
+    send: (jid, text) => gateway.sendText(jid, text),
+  })
+
   const gateway = new BaileysGateway({
     authDir: config.whatsappAuthDir,
     authMethod: config.whatsappAuthMethod,
     phoneNumber: config.whatsappPhoneNumber,
     logger,
     clock,
-    onReady: () => reminders.start(),
+    onReady: () => {
+      reminders.start()
+      scheduledMessages.start()
+    },
     onFatal: options.onFatal,
   })
 
@@ -161,6 +172,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       isOwner: message.fromMe || config.ownerJids.has(stripDeviceSuffix(message.senderJid)),
       prompt,
       invokeCommand: (name, args) => invokeCommand(message, name, args),
+      getGroupInfo: (jid) => gateway.getGroupInfo(jid),
     })
   }
 
@@ -237,6 +249,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     async stop() {
       logger.info('shutting down')
       reminders.stop()
+      scheduledMessages.stop()
       await gateway.disconnect()
       db.close()
     },
