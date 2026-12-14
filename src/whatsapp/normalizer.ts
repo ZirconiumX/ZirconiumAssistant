@@ -65,6 +65,9 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
 
   const mentions = (contextInfo?.mentionedJid ?? []).map((jid) => stripDeviceSuffix(jid))
   const quotedId = contextInfo?.stanzaId ?? undefined
+  const quotedSenderJid = contextInfo?.participant
+    ? stripDeviceSuffix(contextInfo.participant)
+    : undefined
 
   return {
     id: key.id ?? `${remoteJid}:${clock.now()}`,
@@ -76,6 +79,7 @@ export function normalizeMessage(raw: WAMessage, clock: Clock): InternalMessage 
     hasMedia: media,
     mentions,
     quotedId,
+    quotedSenderJid,
     timestamp: toMillis(raw.messageTimestamp) ?? clock.now(),
     receivedAt: clock.now(),
   }

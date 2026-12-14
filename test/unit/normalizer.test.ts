@@ -73,13 +73,17 @@ describe('normalizeMessage', () => {
     expect(result?.hasMedia).toBe(true)
   })
 
-  it('extracts mentions and the quoted message id', () => {
+  it('extracts mentions, the quoted id and the quoted sender', () => {
     const result = normalizeMessage(
       raw({
         message: {
           extendedTextMessage: {
             text: 'hi @628444',
-            contextInfo: { mentionedJid: ['628444:2@s.whatsapp.net'], stanzaId: 'QUOTED' },
+            contextInfo: {
+              mentionedJid: ['628444:2@s.whatsapp.net'],
+              stanzaId: 'QUOTED',
+              participant: '628000:3@s.whatsapp.net',
+            },
           },
         },
       }),
@@ -87,6 +91,7 @@ describe('normalizeMessage', () => {
     )
     expect(result?.mentions).toEqual(['628444@s.whatsapp.net'])
     expect(result?.quotedId).toBe('QUOTED')
+    expect(result?.quotedSenderJid).toBe('628000@s.whatsapp.net')
   })
 
   it('ignores messages the bot should not process', () => {

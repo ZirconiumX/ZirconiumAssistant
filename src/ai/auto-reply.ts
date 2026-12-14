@@ -20,8 +20,8 @@ export function stripMentionTokens(text: string, mentions: readonly string[]): s
 
 /**
  * Decides whether a plain (non-command) message should receive an AI reply.
- * Direct messages are eligible; group messages must mention one of the
- * bot's known identities (phone-number JID or LID).
+ * Direct messages are eligible. In groups, the bot must be mentioned or the
+ * message must be a reply to one of the bot's messages.
  */
 export function isAutoReplyEligible(
   message: InternalMessage,
@@ -31,5 +31,6 @@ export function isAutoReplyEligible(
   if (!message.text) return false
   if (!message.isGroup) return true
   if (botJids.length === 0) return false
-  return message.mentions.some((mention) => botJids.includes(mention))
+  if (message.mentions.some((mention) => botJids.includes(mention))) return true
+  return message.quotedSenderJid !== undefined && botJids.includes(message.quotedSenderJid)
 }

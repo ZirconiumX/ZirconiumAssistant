@@ -9,6 +9,8 @@ export interface InternalMessage {
   hasMedia: boolean
   mentions: string[]
   quotedId?: string
+  /** Sender of the quoted message, when the message is a reply. */
+  quotedSenderJid?: string
   /** Epoch milliseconds, as reported by WhatsApp. */
   timestamp: number
   /** Epoch milliseconds, when this process received the message. */

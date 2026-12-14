@@ -30,6 +30,25 @@ describe('isAutoReplyEligible', () => {
     expect(isAutoReplyEligible(message, [BOT_JID, BOT_LID])).toBe(true)
   })
 
+  it('allows group replies to a bot message without a mention', () => {
+    const message = makeMessage({ text: 'explain more', isGroup: true, quotedSenderJid: BOT_JID })
+    expect(isAutoReplyEligible(message, [BOT_JID, BOT_LID])).toBe(true)
+  })
+
+  it('matches a reply when the quoted sender is the bot LID', () => {
+    const message = makeMessage({ text: 'explain more', isGroup: true, quotedSenderJid: BOT_LID })
+    expect(isAutoReplyEligible(message, [BOT_JID, BOT_LID])).toBe(true)
+  })
+
+  it('does not allow group replies to other people', () => {
+    const message = makeMessage({
+      text: 'hi',
+      isGroup: true,
+      quotedSenderJid: '628555@s.whatsapp.net',
+    })
+    expect(isAutoReplyEligible(message, [BOT_JID])).toBe(false)
+  })
+
   it('rejects group messages when no bot identity is known', () => {
     expect(
       isAutoReplyEligible(makeMessage({ text: 'hi', isGroup: true, mentions: [BOT_JID] }), []),

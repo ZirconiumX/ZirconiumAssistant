@@ -185,6 +185,7 @@ interface InternalMessage {
   hasMedia: boolean
   mentions: string[]
   quotedId?: string
+  quotedSenderJid?: string
   timestamp: number   // epoch milliseconds
   receivedAt: number  // epoch milliseconds
 }
