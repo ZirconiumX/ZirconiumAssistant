@@ -278,7 +278,7 @@ Phases 1–3 implement the general commands; the rest follow in phases 4–5.
 
 ## 9. AI Subsystem (40%)
 
-- **Invocation:** only from commands declaring `needsAi`, or when `ai_mode` is enabled for the chat.
+- **Invocation:** only from commands declaring `needsAi`, or when `ai_mode` is enabled for the chat. In groups, plain messages trigger it when the bot is mentioned, called by name, or quoted.
 - **Provider:** OpenAI-compatible chat completions; `baseURL`, key and model are configurable.
 - **Prompt construction:** system persona + rolling summary + recent message window.
 - **Memory:**

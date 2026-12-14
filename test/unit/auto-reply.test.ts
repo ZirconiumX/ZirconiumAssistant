@@ -49,6 +49,31 @@ describe('isAutoReplyEligible', () => {
     expect(isAutoReplyEligible(message, [BOT_JID])).toBe(false)
   })
 
+  it('allows group messages that call the bot by name', () => {
+    const message = makeMessage({ text: 'hey Zirconium Assistant, apa kabar', isGroup: true })
+    expect(isAutoReplyEligible(message, [BOT_JID], ['ZirconiumAssistant'])).toBe(true)
+  })
+
+  it('matches the bot name regardless of case and separators', () => {
+    const message = makeMessage({ text: 'zirconium-assistant tolong jelaskan', isGroup: true })
+    expect(isAutoReplyEligible(message, [BOT_JID], ['ZirconiumAssistant'])).toBe(true)
+  })
+
+  it('supports short names such as the persona name', () => {
+    const message = makeMessage({ text: 'hey Zircon, apa kabar', isGroup: true })
+    expect(isAutoReplyEligible(message, [BOT_JID], ['ZirconiumAssistant', 'Zircon'])).toBe(true)
+  })
+
+  it('does not match a short name inside a longer word', () => {
+    const message = makeMessage({ text: 'zirconium is a chemical element', isGroup: true })
+    expect(isAutoReplyEligible(message, [BOT_JID], ['Zircon'])).toBe(false)
+  })
+
+  it('does not match a different name', () => {
+    const message = makeMessage({ text: 'hey OtherBot', isGroup: true })
+    expect(isAutoReplyEligible(message, [BOT_JID], ['ZirconiumAssistant'])).toBe(false)
+  })
+
   it('rejects group messages when no bot identity is known', () => {
     expect(
       isAutoReplyEligible(makeMessage({ text: 'hi', isGroup: true, mentions: [BOT_JID] }), []),

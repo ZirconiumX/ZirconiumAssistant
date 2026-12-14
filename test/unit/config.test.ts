@@ -56,6 +56,14 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ WHATSAPP_PHONE_NUMBER: 'not a number' })).toThrow(ConfigError)
   })
 
+  it('parses bot aliases', () => {
+    const config = loadConfig({
+      WHATSAPP_AUTH_METHOD: 'qr',
+      BOT_ALIASES: 'Zr, Asisten, Zr',
+    })
+    expect(config.botAliases).toEqual(['Zr', 'Asisten'])
+  })
+
   it('rejects invalid values', () => {
     expect(() => loadConfig({ COMMAND_PREFIX: '' })).toThrow(ConfigError)
     expect(() => loadConfig({ RATE_LIMIT_PER_MINUTE: 'abc' })).toThrow(ConfigError)

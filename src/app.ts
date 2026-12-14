@@ -112,7 +112,8 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     middleware,
     ai: provider,
     onPlainMessage: async (message) => {
-      if (!isAutoReplyEligible(message, gateway.getBotJids())) return
+      const botNames = [bot.name, config.defaultPersona, ...config.botAliases]
+      if (!isAutoReplyEligible(message, gateway.getBotJids(), botNames)) return
 
       const text = stripMentionTokens(message.text ?? '', message.mentions)
       if (!text) return

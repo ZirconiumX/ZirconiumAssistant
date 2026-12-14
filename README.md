@@ -54,6 +54,7 @@ All settings are environment variables, validated at startup (see `.env.example`
 |---|---|---|
 | `COMMAND_PREFIX` | `/` | Prefix for commands |
 | `OWNER_JIDS` | empty | Comma-separated owner numbers or JIDs |
+| `BOT_ALIASES` | empty | Extra names that trigger the bot in groups |
 | `WHATSAPP_AUTH_DIR` | `./data/auth` | Baileys session directory |
 | `WHATSAPP_AUTH_METHOD` | `pairing` | `pairing` or `qr` |
 | `WHATSAPP_PHONE_NUMBER` | empty | Digits with country code; required for pairing |
