@@ -147,6 +147,8 @@ LOG_LEVEL=info
 
 COMMAND_PREFIX=/
 WHATSAPP_AUTH_DIR=./data/auth
+WHATSAPP_AUTH_METHOD=pairing
+WHATSAPP_PHONE_NUMBER=
 DATABASE_PATH=./data/zirconium.db
 OWNER_JIDS=628xxxxxxxxx
 
@@ -365,4 +367,5 @@ Repositories expose typed records and hide SQL from the rest of the application.
 | Group support | Supported by the adapter from phase 2; AI requires a mention |
 | Bot language | English user-facing strings; localization deferred |
 | AI scope | Commands only, plus opt-in auto-reply mode |
+| WhatsApp authentication | Pairing code by default; QR via `WHATSAPP_AUTH_METHOD=qr` |
 | Database | SQLite via better-sqlite3 |

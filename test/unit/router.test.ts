@@ -29,7 +29,7 @@ function setup(options: {
   const registry = createRegistry(options.commands ?? [pingCommand])
   const queue = new ChatQueue()
   const replies: Array<{ jid: string; text: string }> = []
-  const config = loadConfig({})
+  const config = loadConfig({ WHATSAPP_AUTH_METHOD: 'qr' })
 
   const router = new MessageRouter({
     config,

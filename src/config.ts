@@ -1,12 +1,15 @@
 import { z } from 'zod'
 import { ConfigError } from './core/errors.js'
 import { normalizeJid } from './core/jid.js'
+import { normalizePhoneNumber } from './core/phone.js'
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   COMMAND_PREFIX: z.string().min(1).max(3).default('/'),
   WHATSAPP_AUTH_DIR: z.string().min(1).default('./data/auth'),
+  WHATSAPP_AUTH_METHOD: z.enum(['qr', 'pairing']).default('pairing'),
+  WHATSAPP_PHONE_NUMBER: z.string().default(''),
   DATABASE_PATH: z.string().min(1).default('./data/zirconium.db'),
   OWNER_JIDS: z.string().default(''),
   AI_MODE_DEFAULT: z.enum(['on', 'off']).default('off'),
@@ -27,6 +30,8 @@ export interface Config {
   logLevel: string
   commandPrefix: string
   whatsappAuthDir: string
+  whatsappAuthMethod: 'qr' | 'pairing'
+  whatsappPhoneNumber: string | undefined
   databasePath: string
   ownerJids: ReadonlySet<string>
   aiModeDefault: boolean
@@ -62,11 +67,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter((jid) => jid.length > 0),
   )
 
+  let whatsappPhoneNumber: string | undefined
+  if (data.WHATSAPP_PHONE_NUMBER.trim().length > 0) {
+    const normalized = normalizePhoneNumber(data.WHATSAPP_PHONE_NUMBER)
+    if (!normalized) {
+      throw new ConfigError('WHATSAPP_PHONE_NUMBER must contain 8-15 digits including the country code.')
+    }
+    whatsappPhoneNumber = normalized
+  }
+  if (data.WHATSAPP_AUTH_METHOD === 'pairing' && !whatsappPhoneNumber) {
+    throw new ConfigError('WHATSAPP_PHONE_NUMBER is required when WHATSAPP_AUTH_METHOD is "pairing".')
+  }
+
   return {
     nodeEnv: data.NODE_ENV,
     logLevel: data.LOG_LEVEL,
     commandPrefix: data.COMMAND_PREFIX,
     whatsappAuthDir: data.WHATSAPP_AUTH_DIR,
+    whatsappAuthMethod: data.WHATSAPP_AUTH_METHOD,
+    whatsappPhoneNumber,
     databasePath: data.DATABASE_PATH,
     ownerJids,
     aiModeDefault: data.AI_MODE_DEFAULT === 'on',

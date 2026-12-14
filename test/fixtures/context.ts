@@ -62,7 +62,7 @@ export function createContextHarness(options: {
   const logger = silentLogger()
   const db = openDatabase(':memory:', logger)
   const repos = createRepositories(db)
-  const config = loadConfig({})
+  const config = loadConfig({ WHATSAPP_AUTH_METHOD: 'qr' })
   const registry = createRegistry(options.commands ?? [options.command])
   const replies: string[] = []
   const sentTo: Array<{ jid: string; text: string }> = []

@@ -25,6 +25,10 @@ export interface BaileysGatewayOptions {
   authDir: string
   logger: Logger
   clock: Clock
+  /** How to link the device: QR (default) or an 8-digit pairing code. */
+  authMethod?: 'qr' | 'pairing'
+  /** Phone number (digits, country code included) used for pairing code auth. */
+  phoneNumber?: string
   /** Called when the connection is open (and again after each reconnect). */
   onReady?: () => void
   /** Called when the session is logged out and manual intervention is required. */
@@ -46,6 +50,7 @@ export class BaileysGateway implements WhatsAppGateway {
   private stopped = false
   private reconnectAttempt = 0
   private reconnectTimer: NodeJS.Timeout | null = null
+  private pairingRequested = false
 
   constructor(private readonly options: BaileysGatewayOptions) {}
 
@@ -119,6 +124,7 @@ export class BaileysGateway implements WhatsAppGateway {
     const { state, saveCreds } = await loadAuthState(this.options.authDir)
     const { version } = await fetchLatestBaileysVersion()
     const baileysLogger = silentLogger()
+    this.pairingRequested = false
 
     const socket = makeWASocket({
       version,
@@ -154,9 +160,13 @@ export class BaileysGateway implements WhatsAppGateway {
     const { connection, lastDisconnect, qr } = update
 
     if (qr) {
-      qrcode.generate(qr, { small: true }, (code) => {
-        this.options.logger.info(`Scan this QR code with WhatsApp (Linked devices):\n${code}`)
-      })
+      if ((this.options.authMethod ?? 'qr') === 'pairing') {
+        void this.requestPairingCode()
+      } else {
+        qrcode.generate(qr, { small: true }, (code) => {
+          this.options.logger.info(`Scan this QR code with WhatsApp (Linked devices):\n${code}`)
+        })
+      }
     }
 
     if (connection === 'open') {
@@ -183,6 +193,25 @@ export class BaileysGateway implements WhatsAppGateway {
     }
 
     this.scheduleReconnect()
+  }
+
+  /** Requests an 8-digit pairing code once per socket, triggered by the first QR event. */
+  private async requestPairingCode(): Promise<void> {
+    const socket = this.socket
+    const phoneNumber = this.options.phoneNumber
+    if (!socket || !phoneNumber || this.pairingRequested) return
+    if (socket.authState.creds.registered) return
+
+    this.pairingRequested = true
+    try {
+      const code = await socket.requestPairingCode(phoneNumber)
+      this.options.logger.info(
+        `Pairing code: ${code} - enter it in WhatsApp > Linked devices > Link with phone number.`,
+      )
+    } catch (error) {
+      this.pairingRequested = false
+      this.options.logger.error({ err: error }, 'failed to request a pairing code')
+    }
   }
 
   private scheduleReconnect(): void {

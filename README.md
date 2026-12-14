@@ -7,7 +7,7 @@ Commands are the core of the product. AI is an opt-in capability (approximately 
 ## Features
 
 - Extensible command framework with permissions, cooldowns, rate limiting and timeouts
-- WhatsApp adapter with QR pairing and automatic reconnect (exponential backoff)
+- WhatsApp adapter with pairing code or QR linking, and automatic reconnect (exponential backoff)
 - Per-chat serial queues so replies never overlap
 - SQLite persistence with versioned migrations
 - Structured logging with pino
@@ -29,7 +29,9 @@ cp .env.example .env   # set OWNER_JIDS to your WhatsApp number
 npm run dev
 ```
 
-Scan the QR code with WhatsApp (Linked devices). The session is stored in `data/auth` and reused on the next start.
+By default the bot links using a **pairing code**: set `WHATSAPP_PHONE_NUMBER` (digits only, country code included) in `.env`, start the bot, then enter the 8-digit code in WhatsApp under **Linked devices → Link with phone number**.
+
+To use a QR code instead, set `WHATSAPP_AUTH_METHOD=qr` and scan the QR shown in the terminal. The session is stored in `data/auth` and reused on the next start.
 
 ## Deployment with Docker
 
@@ -51,6 +53,8 @@ All settings are environment variables, validated at startup (see `.env.example`
 | `COMMAND_PREFIX` | `/` | Prefix for commands |
 | `OWNER_JIDS` | empty | Comma-separated owner numbers or JIDs |
 | `WHATSAPP_AUTH_DIR` | `./data/auth` | Baileys session directory |
+| `WHATSAPP_AUTH_METHOD` | `pairing` | `pairing` or `qr` |
+| `WHATSAPP_PHONE_NUMBER` | empty | Digits with country code; required for pairing |
 | `DATABASE_PATH` | `./data/zirconium.db` | SQLite database file |
 | `RATE_LIMIT_PER_MINUTE` | `10` | Commands per user per minute |
 | `MAX_INPUT_CHARS` | `2000` | Maximum command input length |

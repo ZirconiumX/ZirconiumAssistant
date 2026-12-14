@@ -77,6 +77,8 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
 
   const gateway = new BaileysGateway({
     authDir: config.whatsappAuthDir,
+    authMethod: config.whatsappAuthMethod,
+    phoneNumber: config.whatsappPhoneNumber,
     logger,
     clock,
     onReady: () => reminders.start(),

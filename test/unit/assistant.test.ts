@@ -15,7 +15,7 @@ function setup(env: NodeJS.ProcessEnv = {}, provider = new FakeAiProvider()) {
   const db = openDatabase(':memory:', silentLogger())
   const repos = createRepositories(db)
   const clock = createFixedClock(1_000_000)
-  const config = loadConfig(env)
+  const config = loadConfig({ WHATSAPP_AUTH_METHOD: 'qr', ...env })
   const chat = repos.chats.getOrCreate(CHAT_JID, 'dm', clock.now())
   const deps: AssistantDeps = {
     provider,
