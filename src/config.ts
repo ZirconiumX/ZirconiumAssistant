@@ -12,7 +12,6 @@ const envSchema = z.object({
   WHATSAPP_PHONE_NUMBER: z.string().default(''),
   DATABASE_PATH: z.string().min(1).default('./data/zirconium.db'),
   OWNER_JIDS: z.string().default(''),
-  BOT_ALIASES: z.string().default(''),
   AI_MODE_DEFAULT: z.enum(['on', 'off']).default('off'),
   OPENAI_BASE_URL: z.string().url().default('https://api.openai.com/v1'),
   OPENAI_API_KEY: z.string().default(''),
@@ -35,8 +34,6 @@ export interface Config {
   whatsappPhoneNumber: string | undefined
   databasePath: string
   ownerJids: ReadonlySet<string>
-  /** Extra names that trigger the bot in group chats, besides bot name and persona. */
-  botAliases: string[]
   aiModeDefault: boolean
   openAiBaseUrl: string
   openAiApiKey: string
@@ -69,13 +66,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((entry) => normalizeJid(entry))
       .filter((jid) => jid.length > 0),
   )
-  const botAliases = [
-    ...new Set(
-      data.BOT_ALIASES.split(',')
-        .map((alias) => alias.trim())
-        .filter((alias) => alias.length > 0),
-    ),
-  ]
 
   let whatsappPhoneNumber: string | undefined
   if (data.WHATSAPP_PHONE_NUMBER.trim().length > 0) {
@@ -98,7 +88,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     whatsappPhoneNumber,
     databasePath: data.DATABASE_PATH,
     ownerJids,
-    botAliases,
     aiModeDefault: data.AI_MODE_DEFAULT === 'on',
     openAiBaseUrl: data.OPENAI_BASE_URL,
     openAiApiKey: data.OPENAI_API_KEY,
