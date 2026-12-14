@@ -5,6 +5,7 @@ export const resetCommand: Command = {
   category: 'ai',
   description: 'Clear the AI conversation memory for this chat.',
   cooldown: 5,
+  risk: 'confirm',
   async run(ctx) {
     ctx.db.messages.deleteAll(ctx.chat.jid)
     ctx.db.summaries.delete(ctx.chat.jid)

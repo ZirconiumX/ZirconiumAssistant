@@ -59,6 +59,19 @@ export class MessageRepository {
     ).map(mapRow)
   }
 
+  search(chatJid: string, query: string, limit = 5): MessageRecord[] {
+    const escaped = query.replace(/[\\%_]/g, (char) => `\\${char}`)
+    return (
+      this.db
+        .prepare(
+          `SELECT * FROM messages
+           WHERE chat_jid = ? AND content LIKE ? ESCAPE '\\'
+           ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+        )
+        .all(chatJid, `%${escaped}%`, limit) as MessageRow[]
+    ).map(mapRow)
+  }
+
   count(chatJid: string): number {
     const row = this.db
       .prepare('SELECT COUNT(*) AS count FROM messages WHERE chat_jid = ?')

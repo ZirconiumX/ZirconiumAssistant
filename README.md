@@ -12,10 +12,12 @@ Commands are the core of the product. AI is an opt-in capability (approximately 
 - SQLite persistence with versioned migrations
 - Structured logging with pino
 - Owner-only administration commands
-- Optional AI replies (OpenAI-compatible) with personas, per-chat memory and rolling summaries
+- Agentic AI (OpenAI-compatible tool calling) with calculator, time, reminder, memory-search, bot-command and web-search tools
+- Confirmation flow for destructive agent actions (`/confirm`, `/cancel`)
+- Optional AI replies with personas, per-chat memory and rolling summaries
 - Opt-in AI auto-reply mode per chat, with a daily token budget
 
-Implemented so far: `/help`, `/ping`, `/status`, `/remind`, `/calc`, `/ask`, `/reset`, `/summary`, `/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`.
+Implemented so far: `/help`, `/ping`, `/status`, `/confirm`, `/cancel`, `/remind`, `/calc`, `/ask`, `/reset`, `/summary`, `/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`.
 
 > Owner-only commands (`/ai`, `/model`, `/persona`, `/stats`, `/broadcast`, `/reload`) require your number to be listed in `OWNER_JIDS`.
 
@@ -69,6 +71,8 @@ All settings are environment variables, validated at startup (see `.env.example`
 | `MEMORY_WINDOW_TOKENS` | `4000` | Context window budget |
 | `SUMMARY_TRIGGER_TOKENS` | `3000` | When to compress history into a summary |
 | `DAILY_TOKEN_LIMIT` | `50000` | Per-user daily AI token budget |
+| `AGENT_MAX_STEPS` | `10` | Maximum tool-calling iterations per message |
+| `SEARCH_URL` | empty | SearXNG-compatible JSON endpoint for web search |
 | `LOG_LEVEL` | `info` | pino log level |
 
 ## Scripts
@@ -105,7 +109,7 @@ The full design is documented in [`docs/design.md`](docs/design.md).
 2. ✅ WhatsApp adapter: QR pairing, normalization, reconnect
 3. ✅ Command framework: parser, registry, middleware, `/help`, `/ping`, `/status`
 4. ✅ Utility and owner commands: reminders (with scheduler), calculator, AI mode toggle, personas
-5. ✅ AI subsystem: `/ask`, conversation memory, summaries, token budget, auto-reply mode
+5. ✅ AI subsystem: agentic tool calling, `/ask`, memory, summaries, token budget, auto-reply mode
 6. ✅ Hardening: broader test coverage, Docker deployment, documentation
 
 ## License

@@ -6,6 +6,7 @@ export const reloadCommand: Command = {
   permission: 'owner',
   description: 'Reconnect the WhatsApp socket.',
   cooldown: 30,
+  risk: 'confirm',
   async run(ctx) {
     if (!ctx.reload) {
       await ctx.reply('Reload is not available in this environment.')

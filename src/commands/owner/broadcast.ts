@@ -14,6 +14,7 @@ export const broadcastCommand: Command = {
   description: 'Send a message to every chat the bot has seen.',
   usage: USAGE,
   cooldown: 30,
+  risk: 'confirm',
   async run(ctx) {
     const text = ctx.args.join(' ').trim()
     if (!text) {

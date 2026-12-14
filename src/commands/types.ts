@@ -1,4 +1,5 @@
 import type { AiProvider } from '../ai/provider.js'
+import type { PendingActionStore } from '../ai/pending-actions.js'
 import type { Config } from '../config.js'
 import type { Clock } from '../core/clock.js'
 import type { Logger } from '../core/logger.js'
@@ -30,6 +31,8 @@ export interface Command {
   cooldown?: number
   /** When true, the AI provider is injected into the context. */
   needsAi?: boolean
+  /** How the agent treats this command: 'confirm' requires user confirmation. Defaults to 'safe'. */
+  risk?: 'safe' | 'confirm'
   run(ctx: CommandContext): Promise<void>
 }
 
@@ -48,6 +51,10 @@ export interface CommandContext {
   sendTo(jid: string, text: string): Promise<void>
   /** Reconnect the WhatsApp socket, when the runtime supports it. */
   reload?(): Promise<void>
+  /** Pending agent actions awaiting /confirm or /cancel. */
+  pendingActions: PendingActionStore
+  /** Runs the AI agent for this message, when AI is configured. */
+  runAgent?: (prompt: string) => Promise<string>
   db: Repositories
   ai?: AiProvider
   logger: Logger

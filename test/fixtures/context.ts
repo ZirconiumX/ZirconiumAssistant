@@ -4,6 +4,7 @@ import { loadConfig } from '../../src/config.js'
 import { openDatabase } from '../../src/db/index.js'
 import { createRepositories } from '../../src/db/repositories/index.js'
 import { createRegistry } from '../../src/commands/registry.js'
+import { PendingActionStore } from '../../src/ai/pending-actions.js'
 import type { Command, CommandContext } from '../../src/commands/types.js'
 import type { AiProvider } from '../../src/ai/provider.js'
 import type { ChatRecord } from '../../src/db/records.js'
@@ -57,6 +58,7 @@ export function createContextHarness(options: {
   ai?: AiProvider
   commands?: Command[]
   reload?: () => Promise<void>
+  runAgent?: (prompt: string) => Promise<string>
 }): ContextHarness {
   const clock = createFixedClock(options.clockStart ?? 1000)
   const logger = silentLogger()
@@ -85,6 +87,7 @@ export function createContextHarness(options: {
     sendTo: async (jid, text) => {
       sentTo.push({ jid, text })
     },
+    pendingActions: new PendingActionStore(),
     db: repos,
     logger,
     now: () => clock.now(),
@@ -92,6 +95,7 @@ export function createContextHarness(options: {
 
   if (options.ai) ctx.ai = options.ai
   if (options.reload) ctx.reload = options.reload
+  if (options.runAgent) ctx.runAgent = options.runAgent
 
   return { ctx, chat, clock, replies, sentTo, db }
 }

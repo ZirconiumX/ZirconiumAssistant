@@ -8,6 +8,7 @@ export const aiCommand: Command = {
   permission: 'owner',
   description: 'Turn AI auto-replies on or off in this chat.',
   usage: USAGE,
+  risk: 'confirm',
   async run(ctx) {
     const action = (ctx.args[0] ?? 'status').toLowerCase()
 

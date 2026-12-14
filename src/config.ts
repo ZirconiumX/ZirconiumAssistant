@@ -20,6 +20,11 @@ const envSchema = z.object({
   MEMORY_WINDOW_TOKENS: z.coerce.number().int().positive().default(4000),
   SUMMARY_TRIGGER_TOKENS: z.coerce.number().int().positive().default(3000),
   DAILY_TOKEN_LIMIT: z.coerce.number().int().positive().default(50_000),
+  AGENT_MAX_STEPS: z.coerce.number().int().positive().max(50).default(10),
+  SEARCH_URL: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
   MAX_INPUT_CHARS: z.coerce.number().int().positive().default(2000),
   COMMAND_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
@@ -42,6 +47,8 @@ export interface Config {
   memoryWindowTokens: number
   summaryTriggerTokens: number
   dailyTokenLimit: number
+  agentMaxSteps: number
+  searchUrl: string | undefined
   rateLimitPerMinute: number
   maxInputChars: number
   commandTimeoutMs: number
@@ -96,6 +103,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     memoryWindowTokens: data.MEMORY_WINDOW_TOKENS,
     summaryTriggerTokens: data.SUMMARY_TRIGGER_TOKENS,
     dailyTokenLimit: data.DAILY_TOKEN_LIMIT,
+    agentMaxSteps: data.AGENT_MAX_STEPS,
+    searchUrl: data.SEARCH_URL,
     rateLimitPerMinute: data.RATE_LIMIT_PER_MINUTE,
     maxInputChars: data.MAX_INPUT_CHARS,
     commandTimeoutMs: data.COMMAND_TIMEOUT_MS,

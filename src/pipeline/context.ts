@@ -1,4 +1,5 @@
 import type { AiProvider } from '../ai/provider.js'
+import type { PendingActionStore } from '../ai/pending-actions.js'
 import type { Config } from '../config.js'
 import type { Clock } from '../core/clock.js'
 import type { Logger } from '../core/logger.js'
@@ -18,6 +19,8 @@ export interface ContextDependencies {
   reply: (text: string) => Promise<void>
   sendTo: (jid: string, text: string) => Promise<void>
   reload?: () => Promise<void>
+  pendingActions: PendingActionStore
+  runAgent?: (message: InternalMessage, prompt: string) => Promise<string>
   isOwnerJid: (jid: string) => boolean
   ai?: AiProvider
 }
@@ -56,6 +59,7 @@ export async function buildCommandContext(
     registry: deps.registry,
     reply: deps.reply,
     sendTo: deps.sendTo,
+    pendingActions: deps.pendingActions,
     db: deps.repos,
     logger: deps.logger,
     now: () => deps.clock.now(),
@@ -63,6 +67,7 @@ export async function buildCommandContext(
 
   if (deps.ai && command.needsAi) ctx.ai = deps.ai
   if (deps.reload) ctx.reload = deps.reload
+  if (deps.runAgent) ctx.runAgent = (prompt) => deps.runAgent!(message, prompt)
 
   return ctx
 }

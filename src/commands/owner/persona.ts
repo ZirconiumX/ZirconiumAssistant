@@ -9,6 +9,7 @@ export const personaCommand: Command = {
   permission: 'owner',
   description: 'Manage AI personas.',
   usage: USAGE,
+  risk: 'confirm',
   async run(ctx) {
     const [subcommand, ...rest] = ctx.args
     const action = (subcommand ?? 'list').toLowerCase()

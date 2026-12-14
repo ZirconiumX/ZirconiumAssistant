@@ -2,6 +2,8 @@ import type { Command } from './types.js'
 import { askCommand } from './ai/ask.js'
 import { resetCommand } from './ai/reset.js'
 import { summaryCommand } from './ai/summary.js'
+import { cancelCommand } from './general/cancel.js'
+import { confirmCommand } from './general/confirm.js'
 import { helpCommand } from './general/help.js'
 import { pingCommand } from './general/ping.js'
 import { statusCommand } from './general/status.js'
@@ -19,6 +21,8 @@ export const commands: Command[] = [
   helpCommand,
   pingCommand,
   statusCommand,
+  confirmCommand,
+  cancelCommand,
   remindCommand,
   calcCommand,
   askCommand,

@@ -12,6 +12,7 @@ import { openDatabase } from '../../src/db/index.js'
 import { createRepositories } from '../../src/db/repositories/index.js'
 import { ChatQueue } from '../../src/pipeline/queue.js'
 import { MessageRouter } from '../../src/pipeline/router.js'
+import { PendingActionStore } from '../../src/ai/pending-actions.js'
 import type { InternalMessage } from '../../src/whatsapp/types.js'
 import { makeCommand, makeMessage } from '../fixtures/context.js'
 
@@ -45,6 +46,7 @@ function setup(options: {
     sendTo: async (jid, text) => {
       replies.push({ jid, text })
     },
+    pendingActions: new PendingActionStore(),
     isOwnerJid: (jid) => jid === OWNER_JID,
     middleware: compose([
       permissionMiddleware,

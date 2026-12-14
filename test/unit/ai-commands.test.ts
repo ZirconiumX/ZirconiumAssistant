@@ -5,21 +5,23 @@ import { summaryCommand } from '../../src/commands/ai/summary.js'
 import { modelCommand } from '../../src/commands/owner/model.js'
 import { statsCommand } from '../../src/commands/owner/stats.js'
 import { createContextHarness } from '../fixtures/context.js'
-import { FakeAiProvider } from '../fixtures/fake-ai.js'
 
 describe('/ask', () => {
-  it('replies with the AI answer and stores memory', async () => {
-    const provider = new FakeAiProvider(['The answer is 42.'])
+  it('passes the question to the agent and replies with its answer', async () => {
+    const prompts: string[] = []
     const { ctx, replies } = createContextHarness({
       command: askCommand,
-      args: ['what', 'is', 'the', 'answer?'],
-      ai: provider,
+      args: ['what', 'is', '2+2?'],
+      runAgent: async (prompt) => {
+        prompts.push(prompt)
+        return 'The answer is 4.'
+      },
     })
 
     await askCommand.run(ctx)
 
-    expect(replies[0]).toBe('The answer is 42.')
-    expect(ctx.db.messages.list(ctx.chat.jid)).toHaveLength(2)
+    expect(prompts).toEqual(['what is 2+2?'])
+    expect(replies[0]).toBe('The answer is 4.')
   })
 
   it('explains when AI is not configured', async () => {
@@ -29,7 +31,10 @@ describe('/ask', () => {
   })
 
   it('shows usage without a question', async () => {
-    const { ctx, replies } = createContextHarness({ command: askCommand, ai: new FakeAiProvider() })
+    const { ctx, replies } = createContextHarness({
+      command: askCommand,
+      runAgent: async () => 'answer',
+    })
     await askCommand.run(ctx)
     expect(replies[0]).toContain('Usage')
   })

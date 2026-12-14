@@ -1,7 +1,9 @@
-import { generateReply, type AssistantDeps } from './ai/assistant.js'
+import { runAgent, type AgentDeps } from './ai/agent.js'
 import { isAutoReplyEligible, stripMentionTokens } from './ai/auto-reply.js'
 import { OpenAiCompatibleProvider } from './ai/openai-compatible.js'
+import { PendingActionStore } from './ai/pending-actions.js'
 import { DEFAULT_PERSONA_PROMPT } from './ai/personas.js'
+import { createAgentTools } from './ai/tools/index.js'
 import { compose, type Middleware } from './commands/middleware/index.js'
 import { createCooldownMiddleware } from './commands/middleware/cooldown.js'
 import { permissionMiddleware } from './commands/middleware/permission.js'
@@ -12,17 +14,19 @@ import { createRegistry } from './commands/registry.js'
 import type { BotInfo, CommandContext } from './commands/types.js'
 import { loadConfig, type Config } from './config.js'
 import { systemClock, type Clock } from './core/clock.js'
-import { AppError } from './core/errors.js'
+import { AppError, CommandError } from './core/errors.js'
 import { stripDeviceSuffix } from './core/jid.js'
 import { createLogger, type Logger } from './core/logger.js'
 import { openDatabase } from './db/index.js'
 import { createRepositories, type Repositories } from './db/repositories/index.js'
+import { buildCommandContext } from './pipeline/context.js'
 import { MessageDeduplicator } from './pipeline/dedupe.js'
 import { ChatQueue } from './pipeline/queue.js'
 import { MessageRouter } from './pipeline/router.js'
 import { ReminderScheduler } from './services/reminder-scheduler.js'
 import { VERSION } from './version.js'
 import { BaileysGateway } from './whatsapp/gateway.js'
+import type { InternalMessage } from './whatsapp/types.js'
 
 export interface AppOptions {
   env?: NodeJS.ProcessEnv
@@ -58,8 +62,8 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       })
     : undefined
 
-  const assistantDeps = (): AssistantDeps | undefined =>
-    provider ? { provider, repos, config, logger, now: () => clock.now() } : undefined
+  const pendingActions = new PendingActionStore()
+  const agentTools = createAgentTools({ repos, config, clock, logger, registry })
 
   const bot: BotInfo = {
     name: 'ZirconiumAssistant',
@@ -85,6 +89,81 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     onFatal: options.onFatal,
   })
 
+  /**
+   * Runs a bot command on behalf of a message sender and captures its replies.
+   * Used by the agent's run_command tool and by confirmed pending actions.
+   */
+  const invokeCommand = async (
+    message: InternalMessage,
+    name: string,
+    args: string[],
+  ): Promise<string> => {
+    const command = registry.resolve(name)
+    if (!command) return `Unknown command: /${name}`
+
+    const output: string[] = []
+    const ctx = await buildCommandContext(
+      message,
+      command,
+      { name: command.name, args, flags: {} },
+      {
+        bot,
+        config,
+        registry,
+        repos,
+        logger,
+        clock,
+        reply: async (text) => {
+          output.push(text)
+        },
+        sendTo: async (jid, text) => {
+          await gateway.sendText(jid, text)
+        },
+        reload: () => gateway.reconnect(),
+        pendingActions,
+        isOwnerJid: (jid) => config.ownerJids.has(stripDeviceSuffix(jid)),
+        ...(provider ? { ai: provider } : {}),
+      },
+    )
+
+    await command.run(ctx)
+    return output.join('\n') || 'Command executed.'
+  }
+
+  const agentDeps = (): AgentDeps | undefined =>
+    provider
+      ? {
+          provider,
+          repos,
+          config,
+          logger,
+          now: () => clock.now(),
+          tools: agentTools,
+          pendingActions,
+        }
+      : undefined
+
+  const runAgentForMessage = async (message: InternalMessage, prompt: string): Promise<string> => {
+    const deps = agentDeps()
+    if (!deps) throw new CommandError('AI is not configured. Set OPENAI_API_KEY in the environment.')
+
+    const now = clock.now()
+    const chat =
+      repos.chats.find(message.chatJid) ??
+      repos.chats.getOrCreate(message.chatJid, message.isGroup ? 'group' : 'dm', now, {
+        aiMode: config.aiModeDefault,
+      })
+
+    return runAgent(deps, {
+      chat,
+      message,
+      senderJid: message.senderJid,
+      isOwner: message.fromMe || config.ownerJids.has(stripDeviceSuffix(message.senderJid)),
+      prompt,
+      invokeCommand: (name, args) => invokeCommand(message, name, args),
+    })
+  }
+
   const terminal: Middleware = async (ctx: CommandContext) => {
     await ctx.command.run(ctx)
   }
@@ -108,28 +187,25 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     reply: (message, text) => gateway.sendText(message.chatJid, text),
     sendTo: (jid, text) => gateway.sendText(jid, text),
     reload: () => gateway.reconnect(),
+    pendingActions,
+    runAgent: runAgentForMessage,
     isOwnerJid: (jid) => config.ownerJids.has(stripDeviceSuffix(jid)),
     middleware,
     ai: provider,
     onPlainMessage: async (message) => {
-      const botNames = [bot.name, config.defaultPersona]
-      if (!isAutoReplyEligible(message, gateway.getBotJids(), botNames)) return
+      if (!isAutoReplyEligible(message, gateway.getBotJids(), [bot.name, config.defaultPersona])) return
 
       const text = stripMentionTokens(message.text ?? '', message.mentions)
       if (!text) return
 
-      const chat = repos.chats.find(message.chatJid)
-      if (!chat) return
-
-      const deps = assistantDeps()
-      if (!deps) {
+      if (!provider) {
         await gateway.sendText(message.chatJid, 'AI is not configured. Set OPENAI_API_KEY in the environment.')
         return
       }
 
       await gateway.sendTyping(message.chatJid).catch(() => {})
       try {
-        const answer = await generateReply(deps, chat, message.senderJid, text)
+        const answer = await runAgentForMessage(message, text)
         await gateway.sendText(message.chatJid, answer)
       } catch (error) {
         if (error instanceof AppError && error.userMessage) {

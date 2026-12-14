@@ -107,7 +107,7 @@ src/
 
   services/                  # background jobs (reminder scheduler)
 
-  ai/                        # provider, prompt, memory, budget, auto-reply
+  ai/                        # agent loop, provider, tools, memory, pending actions
   db/
     index.ts                 # open database, apply migrations
     migrations/              # versioned SQL migrations
@@ -160,6 +160,8 @@ AI_MODE_DEFAULT=off
 MEMORY_WINDOW_TOKENS=4000
 SUMMARY_TRIGGER_TOKENS=3000
 DAILY_TOKEN_LIMIT=50000
+AGENT_MAX_STEPS=10
+SEARCH_URL=
 
 RATE_LIMIT_PER_MINUTE=10
 MAX_INPUT_CHARS=2000
@@ -261,6 +263,7 @@ A **serial queue per chat** prevents overlapping replies in the same conversatio
 | general | `/help`, `/menu` | Generated from registry metadata |
 | general | `/ping` | Handling latency and uptime |
 | general | `/status` | Version, uptime, chat and user counts |
+| general | `/confirm`, `/cancel` | Approve or discard a pending agent action |
 | utility | `/remind <duration> <text>` | Persistent reminder |
 | utility | `/calc <expression>` | Safe arithmetic evaluator |
 | utility | `/translate <lang> <text>` | AI-backed translation |
@@ -276,18 +279,27 @@ A **serial queue per chat** prevents overlapping replies in the same conversatio
 
 Phases 1–3 implement the general commands; the rest follow in phases 4–5.
 
-## 9. AI Subsystem (40%)
+## 9. AI Subsystem (40%) — Agentic
 
 - **Invocation:** only from commands declaring `needsAi`, or when `ai_mode` is enabled for the chat. In groups, plain messages trigger it when the bot is mentioned, called by name, or quoted.
-- **Provider:** OpenAI-compatible chat completions; `baseURL`, key and model are configurable.
-- **Prompt construction:** system persona + rolling summary + recent message window.
+- **Architecture:** a tool-calling agent loop (`src/ai/agent.ts`) instead of a single completion. The model may call tools for up to `AGENT_MAX_STEPS` (default 10) iterations, receiving each tool result before deciding the next step.
+- **Provider:** OpenAI-compatible chat completions with native function calling; `baseURL`, key and model are configurable.
+- **Tools:**
+  - `calculate` — safe arithmetic evaluator.
+  - `current_time` — server clock.
+  - `set_reminder` — creates a reminder in the current chat.
+  - `search_memory` — searches earlier AI messages in the chat.
+  - `run_command` — runs a bot command on behalf of the sender, honoring owner permissions; agent-invoking commands (`/ask`, `/confirm`, `/cancel`) are blocked.
+  - `web_search` — only when `SEARCH_URL` (SearXNG-compatible JSON endpoint) is configured.
+- **Confirmation:** tools that change state destructively (commands marked `risk: 'confirm'`, e.g. `/broadcast`, `/reload`, `/reset`, `/persona`) are not executed by the agent. A pending action is stored per chat and sender, and the user must reply `/confirm` or `/cancel`. Actions expire after five minutes.
+- **Prompt construction:** system persona + agent instructions + rolling summary + recent message window.
 - **Memory:**
   - The window is bounded by a token budget (default 4000).
   - When the budget is exceeded, older messages are summarized into a single rolling summary and compacted from the message log.
   - `/reset` clears both window and summary for the chat.
-- **Budget guard:** per-user daily token limit; requests over the limit are rejected with a clear message.
-- **Usage accounting:** prompt and completion tokens are recorded for `/stats`.
-- **Safety:** model output is plain text; it is never parsed as a command.
+- **Budget guard:** per-user daily token limit, re-checked on every agent step; requests over the limit are rejected with a clear message.
+- **Usage accounting:** prompt and completion tokens of every model call are recorded for `/stats`.
+- **Safety:** model output and tool results are plain text; they are never parsed as commands. The loop is bounded by step and token limits.
 
 ## 10. Persistence
 
@@ -348,7 +360,7 @@ Repositories expose typed records and hide SQL from the rest of the application.
 | 2. WhatsApp | Connection and QR, normalizer, sender, reconnect with backoff |
 | 3. Command framework | Parser, registry, middleware, serial queue, `/help`, `/ping`, `/status` |
 | 4. Utility and owner commands | Reminders, calculator, AI-mode toggle, personas |
-| 5. AI subsystem | Provider, `/ask`, memory, summaries, budget guard |
+| 5. AI subsystem | Agent loop with tools, `/ask`, memory, summaries, budget guard, confirmations |
 | 6. Hardening | Test coverage, rate limits, Docker, documentation |
 
 ## 16. Risks and Mitigations
@@ -368,5 +380,6 @@ Repositories expose typed records and hide SQL from the rest of the application.
 | Group support | Supported by the adapter from phase 2; AI requires a mention |
 | Bot language | English user-facing strings; localization deferred |
 | AI scope | Commands only, plus opt-in auto-reply mode |
+| AI architecture | Agentic tool-calling loop (max 10 steps), replacing single-shot completion |
 | WhatsApp authentication | Pairing code by default; QR via `WHATSAPP_AUTH_METHOD=qr` |
 | Database | SQLite via better-sqlite3 |

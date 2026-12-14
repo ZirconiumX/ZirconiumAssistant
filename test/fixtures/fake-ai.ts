@@ -1,17 +1,30 @@
-import type { AiProvider, CompletionRequest, CompletionResult } from '../../src/ai/provider.js'
+import type {
+  AiProvider,
+  ChatToolCall,
+  CompletionRequest,
+  CompletionResult,
+} from '../../src/ai/provider.js'
 
-/** Deterministic AiProvider: records requests and returns canned responses in order. */
+export type FakeResponse = string | { text?: string; toolCalls?: ChatToolCall[] }
+
+/** Deterministic AiProvider: records requests and returns scripted responses in order. */
 export class FakeAiProvider implements AiProvider {
   readonly calls: CompletionRequest[] = []
-  private readonly responses: string[]
+  private readonly responses: FakeResponse[]
 
-  constructor(responses: string[] = ['Hello from AI']) {
+  constructor(responses: FakeResponse[] = ['Hello from AI']) {
     this.responses = [...responses]
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResult> {
     this.calls.push(request)
-    const text = this.responses.shift() ?? 'ok'
-    return { text, promptTokens: 10, completionTokens: 5 }
+    const response = this.responses.shift() ?? 'ok'
+    const normalized = typeof response === 'string' ? { text: response } : response
+    return {
+      text: normalized.text ?? '',
+      toolCalls: normalized.toolCalls ?? [],
+      promptTokens: 10,
+      completionTokens: 5,
+    }
   }
 }

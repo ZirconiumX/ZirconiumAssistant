@@ -1,0 +1,53 @@
+export interface PendingAction {
+  description: string
+  execute: () => Promise<string>
+  createdAt: number
+  expiresAt: number
+}
+
+/**
+ * Short-lived, per-chat/per-sender confirmations requested by the agent.
+ * Actions are kept in memory and expire automatically.
+ */
+export class PendingActionStore {
+  private readonly actions = new Map<string, PendingAction>()
+
+  constructor(private readonly ttlMs = 5 * 60 * 1000) {}
+
+  set(
+    chatJid: string,
+    senderJid: string,
+    action: Pick<PendingAction, 'description' | 'execute'>,
+    now: number,
+  ): PendingAction {
+    const pending: PendingAction = { ...action, createdAt: now, expiresAt: now + this.ttlMs }
+    this.actions.set(this.key(chatJid, senderJid), pending)
+    return pending
+  }
+
+  peek(chatJid: string, senderJid: string, now: number): PendingAction | undefined {
+    const key = this.key(chatJid, senderJid)
+    const action = this.actions.get(key)
+    if (!action) return undefined
+    if (action.expiresAt <= now) {
+      this.actions.delete(key)
+      return undefined
+    }
+    return action
+  }
+
+  /** Returns and removes the pending action. */
+  take(chatJid: string, senderJid: string, now: number): PendingAction | undefined {
+    const action = this.peek(chatJid, senderJid, now)
+    if (action) this.actions.delete(this.key(chatJid, senderJid))
+    return action
+  }
+
+  clear(chatJid: string, senderJid: string): void {
+    this.actions.delete(this.key(chatJid, senderJid))
+  }
+
+  private key(chatJid: string, senderJid: string): string {
+    return `${chatJid}:${senderJid}`
+  }
+}

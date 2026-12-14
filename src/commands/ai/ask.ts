@@ -1,4 +1,3 @@
-import { generateReply } from '../../ai/assistant.js'
 import type { Command } from '../types.js'
 
 const USAGE = '/ask <question>'
@@ -6,12 +5,12 @@ const USAGE = '/ask <question>'
 export const askCommand: Command = {
   name: 'ask',
   category: 'ai',
-  description: 'Ask the AI a question, with conversation memory.',
+  description: 'Ask the AI a question, with conversation memory and tools.',
   usage: USAGE,
   cooldown: 3,
   needsAi: true,
   async run(ctx) {
-    if (!ctx.ai) {
+    if (!ctx.runAgent) {
       await ctx.reply('AI is not configured. Set OPENAI_API_KEY in the environment.')
       return
     }
@@ -22,18 +21,7 @@ export const askCommand: Command = {
       return
     }
 
-    const answer = await generateReply(
-      {
-        provider: ctx.ai,
-        repos: ctx.db,
-        config: ctx.config,
-        logger: ctx.logger,
-        now: ctx.now,
-      },
-      ctx.chat,
-      ctx.message.senderJid,
-      question,
-    )
+    const answer = await ctx.runAgent(question)
     await ctx.reply(answer)
   },
 }

@@ -1,4 +1,5 @@
 import type { AiProvider } from '../ai/provider.js'
+import type { PendingActionStore } from '../ai/pending-actions.js'
 import type { CommandRegistry } from '../commands/registry.js'
 import type { BotInfo, CommandContext } from '../commands/types.js'
 import type { Config } from '../config.js'
@@ -22,6 +23,8 @@ export interface MessageRouterOptions {
   reply: (message: InternalMessage, text: string) => Promise<void>
   sendTo: (jid: string, text: string) => Promise<void>
   reload?: () => Promise<void>
+  pendingActions: PendingActionStore
+  runAgent?: (message: InternalMessage, prompt: string) => Promise<string>
   isOwnerJid: (jid: string) => boolean
   /** Composed middleware chain that eventually runs the command. */
   middleware: (ctx: CommandContext) => Promise<void>
@@ -96,10 +99,12 @@ export class MessageRouter {
       clock: this.options.clock,
       reply: (text) => this.options.reply(message, text),
       sendTo: this.options.sendTo,
+      pendingActions: this.options.pendingActions,
       isOwnerJid: this.options.isOwnerJid,
     }
     if (this.options.ai) deps.ai = this.options.ai
     if (this.options.reload) deps.reload = this.options.reload
+    if (this.options.runAgent) deps.runAgent = this.options.runAgent
     return deps
   }
 

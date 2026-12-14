@@ -8,6 +8,7 @@ export const modelCommand: Command = {
   permission: 'owner',
   description: 'Show or change the AI model used in this chat.',
   usage: USAGE,
+  risk: 'confirm',
   async run(ctx) {
     const name = ctx.args.join(' ').trim()
 

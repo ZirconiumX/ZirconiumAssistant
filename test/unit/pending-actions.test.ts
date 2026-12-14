@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { PendingActionStore } from '../../src/ai/pending-actions.js'
+
+describe('PendingActionStore', () => {
+  it('stores and takes an action once', () => {
+    const store = new PendingActionStore()
+    store.set('chat', 'user', { description: 'do it', execute: async () => 'done' }, 1000)
+
+    expect(store.peek('chat', 'user', 1000)?.description).toBe('do it')
+    expect(store.take('chat', 'user', 1000)?.description).toBe('do it')
+    expect(store.take('chat', 'user', 1000)).toBeUndefined()
+  })
+
+  it('isolates actions per chat and sender', () => {
+    const store = new PendingActionStore()
+    store.set('chat-a', 'user', { description: 'a', execute: async () => '' }, 0)
+
+    expect(store.peek('chat-b', 'user', 0)).toBeUndefined()
+    expect(store.peek('chat-a', 'other', 0)).toBeUndefined()
+    expect(store.peek('chat-a', 'user', 0)?.description).toBe('a')
+  })
+
+  it('expires actions after the ttl', () => {
+    const store = new PendingActionStore(1000)
+    store.set('chat', 'user', { description: 'short lived', execute: async () => '' }, 0)
+
+    expect(store.peek('chat', 'user', 999)).toBeDefined()
+    expect(store.peek('chat', 'user', 1000)).toBeUndefined()
+  })
+
+  it('clears an action', () => {
+    const store = new PendingActionStore()
+    store.set('chat', 'user', { description: 'x', execute: async () => '' }, 0)
+    store.clear('chat', 'user')
+    expect(store.peek('chat', 'user', 0)).toBeUndefined()
+  })
+})
