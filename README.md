@@ -21,13 +21,15 @@ Implemented so far: `/help`, `/ping`, `/status`, `/remind`, `/calc`, `/ask`, `/r
 
 ## Quick Start
 
-Requirements: Node.js 20+.
+Requirements: Node.js 22.9+.
 
 ```bash
 npm install
-cp .env.example .env   # set OWNER_JIDS to your WhatsApp number
+cp .env.example .env   # set WHATSAPP_PHONE_NUMBER and OWNER_JIDS
 npm run dev
 ```
+
+The npm scripts load `.env` automatically when it exists (`--env-file-if-exists`), so no manual `export` is needed.
 
 By default the bot links using a **pairing code**: set `WHATSAPP_PHONE_NUMBER` (digits only, country code included) in `.env`, start the bot, then enter the 8-digit code in WhatsApp under **Linked devices → Link with phone number**.
 
